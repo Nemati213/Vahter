@@ -7,6 +7,7 @@ public sealed class ProtectionPolicyTests
 {
     private const string S32 = @"C:\Windows\System32";
     private const string Platform = @"C:\ProgramData\Microsoft\Windows Defender\Platform";
+    private const string Apps = @"C:\Windows\SystemApps";
     private const string App = @"C:\Program Files\App\app.exe";
     private const int SelfPid = 9000;
 
@@ -65,6 +66,20 @@ public sealed class ProtectionPolicyTests
     [InlineData(S32 + @"\conhost.exe", ProcessAction.Kill, VerdictKind.NeedsConfirmation, RefusalReason.Shell)]
     [InlineData(S32 + @"\conhost.exe", ProcessAction.Suspend, VerdictKind.Refused, RefusalReason.Shell)]
     [InlineData(S32 + @"\audiodg.exe", ProcessAction.SetPriority, VerdictKind.Refused, RefusalReason.Shell)]
+    // Экран блокировки, запрос пароля, ввод текста: заморозь их, и к «Вахтеру» не вернуться
+    [InlineData(Apps + @"\Microsoft.LockApp_1\LockApp.exe", ProcessAction.Suspend, VerdictKind.Refused, RefusalReason.Shell)]
+    [InlineData(Apps + @"\Microsoft.LockApp_1\LockApp.exe", ProcessAction.Kill, VerdictKind.NeedsConfirmation, RefusalReason.Shell)]
+    [InlineData(Apps + @"\microsoft.creddialoghost_1\CredDialogHost.exe", ProcessAction.Suspend, VerdictKind.Refused, RefusalReason.Shell)]
+    [InlineData(Apps + @"\Client.Core_1\LogonWebHostProduct.exe", ProcessAction.Suspend, VerdictKind.Refused, RefusalReason.Shell)]
+    [InlineData(Apps + @"\Text_1\Microsoft.AsyncTextService.exe", ProcessAction.Suspend, VerdictKind.Refused, RefusalReason.Shell)]
+    [InlineData(S32 + @"\LockAppHost.exe", ProcessAction.Suspend, VerdictKind.Refused, RefusalReason.Shell)]
+    [InlineData(S32 + @"\LockScreenContentServer.exe", ProcessAction.Suspend, VerdictKind.Refused, RefusalReason.Shell)]
+    [InlineData(S32 + @"\CredentialUIBroker.exe", ProcessAction.Suspend, VerdictKind.Refused, RefusalReason.Shell)]
+    [InlineData(S32 + @"\ShellHost_UIA.exe", ProcessAction.Suspend, VerdictKind.Refused, RefusalReason.Shell)]
+    [InlineData(S32 + @"\consent.exe", ProcessAction.Suspend, VerdictKind.Refused, RefusalReason.Shell)]
+    [InlineData(S32 + @"\BioIso.exe", ProcessAction.Kill, VerdictKind.Refused, RefusalReason.WindowsSession)]
+    [InlineData(Apps + @"\Microsoft.Windows.AppRep.ChxApp_1\CHXSmartScreen.exe", ProcessAction.Kill, VerdictKind.Refused, RefusalReason.Defender)]
+    [InlineData(@"C:\Temp\LockApp.exe", ProcessAction.Kill, VerdictKind.NeedsConfirmation, RefusalReason.Impostor)]
     // Обычные программы
     [InlineData(S32 + @"\cmd.exe", ProcessAction.Kill, VerdictKind.Allowed, RefusalReason.None)]
     [InlineData(S32 + @"\WindowsPowerShell\v1.0\powershell.exe", ProcessAction.Suspend, VerdictKind.Allowed, RefusalReason.None)]
@@ -94,6 +109,16 @@ public sealed class ProtectionPolicyTests
     [InlineData(Platform + @"\4.18.1\MsMpEng.exe", null, true, 0, ProcessAction.Suspend, RefusalReason.Defender)]
     [InlineData(S32 + @"\spoolsv.exe", false, false, 0, ProcessAction.Kill, RefusalReason.Service)]
     [InlineData(S32 + @"\taskhostw.exe", false, false, 0, ProcessAction.Kill, RefusalReason.Service)]
+    // Windows не дала открыть процесс, известен только путь. Точная причина важнее общей
+    [InlineData(App, null, null, null, ProcessAction.Kill, RefusalReason.SystemOwned)]
+    [InlineData(App, null, null, null, ProcessAction.SetPriority, RefusalReason.SystemOwned)]
+    [InlineData(S32 + @"\spoolsv.exe", null, null, null, ProcessAction.Suspend, RefusalReason.SystemOwned)]
+    [InlineData(S32 + @"\dllhost.exe", null, null, null, ProcessAction.Kill, RefusalReason.SystemOwned)]
+    [InlineData(S32 + @"\csrss.exe", null, null, null, ProcessAction.Kill, RefusalReason.Critical)]
+    [InlineData(@"C:\Temp\svchost.exe", null, null, null, ProcessAction.Kill, RefusalReason.Impostor)]
+    [InlineData(@"C:\Temp\svchost.exe", null, null, null, ProcessAction.SetPriority, RefusalReason.Impostor)]
+    [InlineData(null, null, null, null, ProcessAction.Kill, RefusalReason.Unknown)]
+    [InlineData(@"C:\PROGRA~1\App\app.exe", null, null, null, ProcessAction.Kill, RefusalReason.Unknown)]
     [InlineData(@"C:\Temp\svchost.exe", true, false, 1, ProcessAction.Kill, RefusalReason.Impostor)]
     [InlineData(@"C:\Temp\svchost.exe", true, false, 1, ProcessAction.SetPriority, RefusalReason.Impostor)]
     public void Dangerous_or_unknown_facts_mean_refusal(
@@ -127,6 +152,40 @@ public sealed class ProtectionPolicyTests
             ProcessAction.Kill,
             VerdictKind.Refused,
             RefusalReason.ServiceHost);
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("RUNTIM~1.EXE")]
+    public void Unknown_launch_name_means_refusal(string imageName) =>
+        AssertVerdict(Facts(App) with { ImageName = imageName }, ProcessAction.Kill, VerdictKind.Refused, RefusalReason.Unknown);
+
+    [Theory]
+    [InlineData(ProcessAction.Kill, VerdictKind.NeedsConfirmation, RefusalReason.Ancestor)]
+    [InlineData(ProcessAction.KillTree, VerdictKind.NeedsConfirmation, RefusalReason.Ancestor)]
+    [InlineData(ProcessAction.Suspend, VerdictKind.NeedsConfirmation, RefusalReason.Ancestor)]
+    [InlineData(ProcessAction.Resume, VerdictKind.Allowed, RefusalReason.None)]
+    [InlineData(ProcessAction.SetPriority, VerdictKind.Allowed, RefusalReason.None)]
+    [InlineData(ProcessAction.SetAffinity, VerdictKind.Allowed, RefusalReason.None)]
+    public void Program_that_started_vahter_needs_confirmation(ProcessAction action, VerdictKind kind, RefusalReason reason)
+    {
+        var facts = Facts(S32 + @"\cmd.exe");
+
+        AssertVerdict(facts, action, kind, reason, Context with { Ancestors = [facts.Key] });
+        AssertVerdict(
+            facts, action, VerdictKind.Allowed, RefusalReason.None, Context with { Ancestors = [facts.Key with { CreateTime = 2 }] });
+    }
+
+    [Theory]
+    [InlineData(@"C:\Windows\explorer.exe", ProcessAction.KillTree, VerdictKind.Refused, RefusalReason.ExplorerTree)]
+    [InlineData(S32 + @"\conhost.exe", ProcessAction.Suspend, VerdictKind.Refused, RefusalReason.Shell)]
+    [InlineData(S32 + @"\svchost.exe", ProcessAction.Kill, VerdictKind.Refused, RefusalReason.ServiceHost)]
+    [InlineData(@"C:\Temp\svchost.exe", ProcessAction.Kill, VerdictKind.NeedsConfirmation, RefusalReason.Impostor)]
+    public void Being_an_ancestor_does_not_soften_other_rules(
+        string path, ProcessAction action, VerdictKind kind, RefusalReason reason)
+    {
+        var facts = Facts(path);
+        AssertVerdict(facts, action, kind, reason, Context with { Ancestors = [facts.Key] });
+    }
 
     [Fact]
     public void Vahter_refuses_every_action_on_itself()
@@ -168,10 +227,11 @@ public sealed class ProtectionPolicyTests
         SessionId = 1,
     };
 
-    private static void AssertVerdict(ProcessFacts facts, ProcessAction action, VerdictKind kind, RefusalReason reason) =>
+    private static void AssertVerdict(
+        ProcessFacts facts, ProcessAction action, VerdictKind kind, RefusalReason reason, ProtectionContext? context = null) =>
         Assert.Equal(
             new ProtectionVerdict(kind, reason),
-            new ProtectionPolicy(new OneProcess(facts), Context).Check(facts.Key, action));
+            new ProtectionPolicy(new OneProcess(facts), context ?? Context).Check(facts.Key, action));
 
     private sealed class OneProcess(ProcessFacts? facts) : IProcessInspector
     {

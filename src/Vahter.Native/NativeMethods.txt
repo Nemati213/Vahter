@@ -1,5 +1,6 @@
 GetActiveProcessorCount
 GetExitCodeProcess
+GetLongPathName
 GetPriorityClass
 GetProcessAffinityMask
 GetProcessId
@@ -12,4 +13,5 @@ QueryDosDevice
 QueryFullProcessImageName
 SetPriorityClass
 SetProcessAffinityMask
+WaitForSingleObject
 WIN32_ERROR

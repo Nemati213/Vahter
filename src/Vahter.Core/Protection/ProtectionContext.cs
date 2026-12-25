@@ -1,3 +1,5 @@
+using Vahter.Core.Processes;
+
 namespace Vahter.Core.Protection;
 
 /// <summary>Что политике надо знать о компьютере и о самом «Вахтере». Передаётся снаружи, чтобы тесты не зависели от машины.</summary>
@@ -11,4 +13,8 @@ public sealed record ProtectionContext(
     int SessionId,
     string WindowsDirectory,
     string ProgramFilesDirectory,
-    string ProgramDataDirectory);
+    string ProgramDataDirectory)
+{
+    /// <summary>Из каких программ запущен «Вахтер»: родитель, родитель родителя и дальше.</summary>
+    public IReadOnlyCollection<ProcessKey> Ancestors { get; init; } = [];
+}

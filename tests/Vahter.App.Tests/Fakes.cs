@@ -118,6 +118,8 @@ internal sealed class ManualTime : TimeProvider
 /// <summary>Открытый процесс, у которого можно только спрашивать: менять его должен контроллер.</summary>
 internal sealed class FakeProcess(ProcessKey key) : IVerifiedProcess
 {
+    public bool WaitForExit(TimeSpan timeout) => true;
+
     public ProcessKey Key { get; } = key;
 
     public AffinityInfo? Affinity { get; init; }

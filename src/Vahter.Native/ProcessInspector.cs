@@ -25,17 +25,16 @@ public sealed class ProcessInspector : IProcessInspector
 
     private static ProcessFacts ReadAll(ProcessKey key, SafeProcessHandle handle)
     {
-        // У процессов без файла (Registry) пути нет, но имя есть. PID не сменится, пока открыт дескриптор
-        string? nativeName = null;
-        var path = ImagePaths.FromHandle(handle);
-        if (path is null)
-            ImagePaths.TryQueryByPid(key.Pid, out nativeName);
+        // Имя при запуске. Из пути его брать нельзя: обновление Windows переименовывает файл работающего процесса,
+        // и explorer.exe стал бы обычной программой. PID не сменится, пока открыт дескриптор
+        ImagePaths.TryQueryByPid(key.Pid, out var nativeName);
+        var path = ImagePaths.FromHandle(handle) ?? ImagePaths.ToDosPath(nativeName);
 
         return new ProcessFacts
         {
             Key = key,
-            ImageName = GetName(key, path ?? nativeName),
-            ImagePath = path ?? ImagePaths.ToDosPath(nativeName),
+            ImageName = GetName(key, nativeName),
+            ImagePath = ImagePaths.ToLongPath(path),
             IsCritical = PInvoke.IsProcessCritical(handle, out var critical) ? (bool)critical : null,
             IsProtected = ReadProtection(handle),
             SessionId = PInvoke.ProcessIdToSessionId((uint)key.Pid, out var session) ? (int)session : null,
@@ -49,12 +48,15 @@ public sealed class ProcessInspector : IProcessInspector
             {
                 Key = key,
                 ImageName = GetName(key, nativeName),
-                ImagePath = ImagePaths.ToDosPath(nativeName),
+                ImagePath = ImagePaths.ToLongPath(ImagePaths.ToDosPath(nativeName)),
             }
             : null;
 
-    private static string GetName(ProcessKey key, string? path) =>
-        key.Pid == SystemPid ? "System" : Path.GetFileName(path) ?? string.Empty;
+    /// <summary>Пустая строка, если имя узнать не удалось: политика на такое отвечает отказом.</summary>
+    private static string GetName(ProcessKey key, string? nativeName) =>
+        key.Pid == SystemPid
+            ? "System"
+            : Path.GetFileName(ImagePaths.ToLongPath(ImagePaths.ToDosPath(nativeName)) ?? nativeName) ?? string.Empty;
 
     private static unsafe bool? ReadProtection(SafeProcessHandle handle)
     {

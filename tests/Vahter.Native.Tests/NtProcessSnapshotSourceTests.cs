@@ -85,6 +85,33 @@ public sealed class NtProcessSnapshotSourceTests : IDisposable
     }
 
     [Fact]
+    public void Failed_growth_does_not_break_the_next_snapshot()
+    {
+        const uint TooSmall = 4096;
+        var noMemory = false;
+        using var source = new NtProcessSnapshotSource(
+            TimeProvider.System, TooSmall, size => noMemory ? throw new InsufficientMemoryException() : new NativeBuffer(size));
+
+        noMemory = true;
+        Assert.Throws<InsufficientMemoryException>(() => source.Capture());
+        Assert.Throws<InsufficientMemoryException>(() => source.Capture());
+
+        noMemory = false;
+        Assert.Contains(source.Capture().Processes, p => p.Key == CurrentProcessKey.Get());
+    }
+
+    [Fact]
+    public unsafe void Freed_buffer_gives_no_pointer()
+    {
+        var buffer = new NativeBuffer(16);
+        Assert.True(buffer.Pointer != null);
+
+        buffer.Dispose();
+
+        Assert.Throws<ObjectDisposedException>(() => (nint)buffer.Pointer);
+    }
+
+    [Fact]
     public void Capture_after_dispose_is_an_error_not_a_crash()
     {
         _source.Dispose();

@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\src\Vahter.Core\Vahter.Core.csproj" />
     <ProjectReference Include="..\..\src\Vahter.Native\Vahter.Native.csproj" />

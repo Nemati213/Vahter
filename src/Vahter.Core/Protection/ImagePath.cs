@@ -54,7 +54,7 @@ internal static class ImagePath
     }
 
     /// <summary>Похоже на короткое имя 8.3: до восьми знаков с «~число» на конце и расширение до трёх.</summary>
-    private static bool IsShortName(string segment)
+    public static bool IsShortName(string segment)
     {
         var dot = segment.LastIndexOf('.');
         var name = dot < 0 ? segment : segment[..dot];

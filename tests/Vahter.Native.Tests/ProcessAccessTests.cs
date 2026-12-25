@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Vahter.Core.Actions;
 using Vahter.Core.Processes;
+using Windows.Win32.System.Threading;
 
 namespace Vahter.Native.Tests;
 
@@ -25,6 +26,22 @@ public sealed class ProcessAccessTests
         Assert.Equal(ActionResult.AlreadyExited, process.SetPriority(ProcessPriority.Idle));
         Assert.Null(process.GetPriority());
         Assert.Null(process.GetAffinity());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Exit_is_awaited_even_without_the_right_to_wait(bool canWait)
+    {
+        using var target = TestTargetProcess.Start();
+        using var process = canWait ? Open(target, ProcessRights.Terminate) : OpenWithoutWaiting(target);
+
+        Assert.False(process.WaitForExit(TimeSpan.FromMilliseconds(50)));
+        Assert.Equal(ActionResult.Done, process.Terminate());
+
+        Assert.True(process.WaitForExit(Patience));
+        Assert.True(target.HasExited);
+        Assert.True(process.WaitForExit(TimeSpan.Zero));
     }
 
     [Fact]
@@ -58,20 +75,20 @@ public sealed class ProcessAccessTests
         using var source = new NtProcessSnapshotSource(TimeProvider.System);
         using var target = TestTargetProcess.Start("--ticks");
         using var process = Open(target, ProcessRights.SuspendResume);
-        Assert.True(TicksGrow(target));
+        Assert.True(target.TicksGrow());
         Assert.False(IsSuspended(source, target.Key));
 
         Assert.Equal(ActionResult.Done, process.Suspend());
         Assert.True(SpinWait.SpinUntil(() => IsSuspended(source, target.Key), Patience));
-        AssertTicksStand(target);
+        Assert.True(target.TicksStand());
 
         Assert.Equal(ActionResult.Done, process.Suspend());
         Assert.Equal(ActionResult.Done, process.Resume());
-        AssertTicksStand(target);
+        Assert.True(target.TicksStand());
         Assert.True(IsSuspended(source, target.Key));
 
         Assert.Equal(ActionResult.Done, process.Resume());
-        Assert.True(TicksGrow(target));
+        Assert.True(target.TicksGrow());
         Assert.False(IsSuspended(source, target.Key));
     }
 
@@ -152,6 +169,7 @@ public sealed class ProcessAccessTests
         AssertEverythingDenied(process);
         Assert.Null(process.GetPriority());
         Assert.Null(process.GetAffinity());
+        Assert.False(process.WaitForExit(TimeSpan.Zero));
     }
 
     private IVerifiedProcess Open(TestTargetProcess target, ProcessRights rights)
@@ -160,6 +178,13 @@ public sealed class ProcessAccessTests
         Assert.NotNull(process);
         Assert.Equal(target.Key, process.Key);
         return process;
+    }
+
+    private static VerifiedProcess OpenWithoutWaiting(TestTargetProcess target)
+    {
+        Assert.Equal(
+            OpenStatus.Verified, ProcessHandles.Open(target.Key, PROCESS_ACCESS_RIGHTS.PROCESS_TERMINATE, out var handle));
+        return new VerifiedProcess(target.Key, handle);
     }
 
     private static void AssertEverythingDenied(IVerifiedProcess process)
@@ -173,19 +198,4 @@ public sealed class ProcessAccessTests
 
     private static bool IsSuspended(NtProcessSnapshotSource source, ProcessKey key) =>
         source.Capture().Processes.Single(p => p.Key == key).IsSuspended;
-
-    private static bool TicksGrow(TestTargetProcess target)
-    {
-        var seen = target.LastTick;
-        return SpinWait.SpinUntil(() => target.LastTick > seen + 2, Patience);
-    }
-
-    private static void AssertTicksStand(TestTargetProcess target)
-    {
-        // Уже напечатанное до заморозки ещё может дочитываться из канала
-        Thread.Sleep(300);
-        var seen = target.LastTick;
-        Thread.Sleep(500);
-        Assert.Equal(seen, target.LastTick);
-    }
 }

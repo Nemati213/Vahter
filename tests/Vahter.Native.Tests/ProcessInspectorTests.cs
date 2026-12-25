@@ -1,5 +1,7 @@
+using System.Runtime.InteropServices;
 using Vahter.Core.Actions;
 using Vahter.Core.Processes;
+using Vahter.Core.Protection;
 
 namespace Vahter.Native.Tests;
 
@@ -66,6 +68,84 @@ public sealed class ProcessInspectorTests
         Assert.Null(ImagePaths.ToDosPath(@"\Device\NoSuchVolume\a.exe"));
         Assert.Equal(@"\\server\share\a.exe", ImagePaths.ToDosPath(@"\Device\Mup\server\share\a.exe"));
     }
+
+    [Theory]
+    [InlineData("Windows", "explorer.exe", RefusalReason.Explorer)]
+    [InlineData(@"Windows\System32", "svchost.exe", RefusalReason.ServiceHost)]
+    [InlineData(@"Windows\System32", "sihost.exe", RefusalReason.Shell)]
+    [InlineData(@"Windows\SystemApps\Microsoft.LockApp_1", "LockApp.exe", RefusalReason.Shell)]
+    public void File_renamed_by_an_update_does_not_remove_protection(string directory, string name, RefusalReason reason)
+    {
+        using var folder = new TargetFolder();
+        var exe = folder.AddTarget(directory, name);
+        using var target = TestTargetProcess.StartFile(exe);
+        var policy = new ProtectionPolicy(_inspector, ProtectionContexts.Create() with { WindowsDirectory = folder.WindowsDirectory });
+        var before = Enum.GetValues<ProcessAction>().Select(x => policy.Check(target.Key, x)).ToList();
+        Assert.Equal(reason, before[(int)ProcessAction.Kill].Reason);
+
+        folder.MoveLikeWindowsUpdate(exe);
+
+        var facts = _inspector.Inspect(target.Key);
+        Assert.Contains("PendingDeletes", facts?.ImagePath, StringComparison.Ordinal);
+        Assert.Equal(name, facts?.ImageName);
+        Assert.Equal(before, Enum.GetValues<ProcessAction>().Select(x => policy.Check(target.Key, x)));
+    }
+
+    [Fact]
+    public void Short_path_is_expanded()
+    {
+        using var folder = new TargetFolder();
+        var exe = folder.AddTarget("Long folder name", "Vahter.TestTarget.exe");
+        var shortExe = GetShortPath(exe);
+        Assert.SkipUnless(shortExe.Contains('~'), "На этом диске коротких имён нет");
+        using var target = TestTargetProcess.StartFile(shortExe);
+
+        var facts = _inspector.Inspect(target.Key);
+
+        Assert.Equal(exe, facts?.ImagePath, ignoreCase: true);
+        Assert.Equal("Vahter.TestTarget.exe", facts?.ImageName, ignoreCase: true);
+        Assert.True(new ProtectionPolicy(_inspector, ProtectionContexts.Create()).Check(target.Key, ProcessAction.Kill).Allowed);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(@"C:\NoSuchFolder\NOSUCH~1.EXE")]
+    [InlineData(@"\\localhost\C$\PROGRA~1")]
+    [InlineData(@"\Device\NoSuchVolume\PROGRA~1\a.exe")]
+    public void Path_that_cannot_be_expanded_stays_as_it_is(string? path) => Assert.Equal(path, ImagePaths.ToLongPath(path));
+
+    [Fact]
+    public void Every_closed_door_with_a_known_path_has_an_honest_reason()
+    {
+        using var source = new NtProcessSnapshotSource(TimeProvider.System);
+        var policy = new ProtectionPolicy(_inspector, ProtectionContexts.Create());
+
+        // Чужие процессы здесь только читаются
+        var closed = source.Capture().Processes
+            .Select(p => _inspector.Inspect(p.Key))
+            .OfType<ProcessFacts>()
+            .Where(facts => facts is { IsCritical: null, ImagePath: not null });
+
+        Assert.All(closed, facts =>
+        {
+            foreach (var action in Enum.GetValues<ProcessAction>())
+            {
+                var verdict = policy.Decide(facts, action);
+                Assert.Equal(VerdictKind.Refused, verdict.Kind);
+                Assert.NotEqual(RefusalReason.Unknown, verdict.Reason);
+            }
+        });
+    }
+
+    private static string GetShortPath(string path)
+    {
+        var buffer = new char[1024];
+        return new string(buffer, 0, (int)GetShortPathName(path, buffer, (uint)buffer.Length));
+    }
+
+    [DllImport("kernel32.dll", EntryPoint = "GetShortPathNameW", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern uint GetShortPathName(string longPath, [Out] char[] shortPath, uint length);
 
     private static ProcessKey FindKey(Predicate<ProcessSample> match)
     {

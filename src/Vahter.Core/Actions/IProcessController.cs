@@ -14,17 +14,21 @@ public interface IProcessController
     /// <param name="confirmed">Человек подтвердил именно это действие. Отказ подтверждением не снимается.</param>
     ActionResult Kill(ProcessKey key, ActionInitiator by, bool confirmed = false);
 
-    /// <summary>Считает, что войдёт в дерево и что политика не даст тронуть. Ничего не меняет.</summary>
+    /// <summary>Считает, что войдёт в дерево и что политика не даст тронуть. Процессы не меняет.</summary>
+    /// <remarks>Отказ и вопрос о корне пишет в журнал как закрытие дерева по команде человека.</remarks>
     TreePlan PlanKillTree(ProcessKey root);
 
     /// <summary>Закрывает корень, затем потомков, включая появившихся по ходу дела. Защищённых пропускает.</summary>
     /// <remarks>
     /// Корень отвечает в <see cref="TreeResult.Root"/> и в списке не повторяется.
     /// <paramref name="confirmed"/> снимает вопрос только о корне: потомки, о которых надо спрашивать, пропускаются.
+    /// Пропущенный, который сам вышел вслед за остальными, отвечает «уже завершился».
     /// </remarks>
     TreeResult KillTree(ProcessKey root, ActionInitiator by, bool confirmed = false);
 
-    /// <summary>Замораживает. Уже замороженный «Вахтером» процесс второй раз не трогает.</summary>
+    /// <summary>
+    /// Замораживает. Уже замороженный «Вахтером» процесс второй раз не трогает, а размороженный кем-то ещё замораживает снова.
+    /// </summary>
     ActionResult Suspend(ProcessKey key, ActionInitiator by, bool confirmed = false);
 
     /// <summary>Снимает ровно столько приостановок, сколько поставил «Вахтер».</summary>

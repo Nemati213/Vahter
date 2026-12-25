@@ -18,6 +18,7 @@ public sealed class ProtectionPolicy : IProtectionPolicy
     private readonly int _selfPid;
     private readonly int _sessionId;
     private readonly SystemFolders _folders;
+    private readonly HashSet<ProcessKey> _ancestors;
 
     public ProtectionPolicy(IProcessInspector inspector, ProtectionContext context)
     {
@@ -28,6 +29,7 @@ public sealed class ProtectionPolicy : IProtectionPolicy
         _selfPid = context.SelfPid;
         _sessionId = context.SessionId;
         _folders = new SystemFolders(context);
+        _ancestors = [.. context.Ancestors];
     }
 
     public ProtectionVerdict Check(ProcessKey key, ProcessAction action)
@@ -70,7 +72,15 @@ public sealed class ProtectionPolicy : IProtectionPolicy
         if (facts.SessionId is { } session && session != _sessionId)
             return ProtectionVerdict.Refuse(RefusalReason.OtherSession);
 
+        // Процесс есть, но открыть его Windows не дала: известен только путь
+        if (path is not null && facts is { IsCritical: null, IsProtected: null, SessionId: null })
+            return ProtectionVerdict.Refuse(impostor ? RefusalReason.Impostor : RefusalReason.SystemOwned);
+
         if (path is null || facts.IsCritical is null || facts.IsProtected is null || facts.SessionId is null)
+            return ProtectionVerdict.Refuse(RefusalReason.Unknown);
+
+        // Имя при запуске не узнали: файл могли переименовать, и по одному пути системный процесс не отличить
+        if (string.IsNullOrWhiteSpace(facts.ImageName) || ImagePath.IsShortName(facts.ImageName))
             return ProtectionVerdict.Refuse(RefusalReason.Unknown);
 
         // Отказать тут нельзя: тогда вирусу хватило бы назваться svchost
@@ -86,6 +96,7 @@ public sealed class ProtectionPolicy : IProtectionPolicy
             SystemRole.Explorer => ForExplorer(action),
             SystemRole.Shell => ForShell(action, canTune: true),
             SystemRole.Audio => ForShell(action, canTune: false),
+            _ when _ancestors.Contains(facts.Key) => ForAncestor(action),
             _ => ProtectionVerdict.Allow,
         };
     }
@@ -107,8 +118,8 @@ public sealed class ProtectionPolicy : IProtectionPolicy
     }
 
     /// <summary>
-    /// Имя берётся и из пути, и из снимка: обновление Windows переименовывает файл работающего процесса,
-    /// а имя в снимке остаётся прежним.
+    /// Имя берётся и из пути, и при запуске: обновление Windows переименовывает файл работающего процесса,
+    /// а имя при запуске остаётся прежним.
     /// </summary>
     private (SystemRole? Role, bool Impostor) Recognize(string path, string imageName)
     {
@@ -149,6 +160,12 @@ public sealed class ProtectionPolicy : IProtectionPolicy
         ProcessAction.Suspend or ProcessAction.Resume => ProtectionVerdict.Refuse(RefusalReason.Shell),
         _ => ProtectionVerdict.Confirm(RefusalReason.Explorer),
     };
+
+    // Вместе с терминалом закроется и запущенный в нём «Вахтер», а с замороженным он может встать сам
+    private static ProtectionVerdict ForAncestor(ProcessAction action) =>
+        action is ProcessAction.Kill or ProcessAction.KillTree or ProcessAction.Suspend
+            ? ProtectionVerdict.Confirm(RefusalReason.Ancestor)
+            : ProtectionVerdict.Allow;
 
     private static ProtectionVerdict ForShell(ProcessAction action, bool canTune) => action switch
     {

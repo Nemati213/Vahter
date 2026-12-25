@@ -34,6 +34,9 @@ public sealed record ProcessSample
 
     public int HandleCount { get; init; }
 
+    /// <summary>Сколько потоков стоит на приостановке. У работающих программ бывает больше нуля.</summary>
+    public int SuspendedThreadCount { get; init; }
+
     /// <summary>Все потоки процесса стоят на приостановке.</summary>
     public bool IsSuspended { get; init; }
 }

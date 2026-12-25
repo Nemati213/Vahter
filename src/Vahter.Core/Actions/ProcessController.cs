@@ -14,8 +14,13 @@ public sealed class ProcessController : IProcessController
     private const int WriteFault = 29;
     private const int GeneralFailure = 31;
     private const int InvalidParameter = 87;
+    private const int RetryNeeded = 1237;
 
     private const int MaxRepeatedSnapshots = 3;
+    private const int ExitPollMilliseconds = 50;
+
+    // Столько ждём выхода закрытых: на одно действие, а не на каждый процесс дерева
+    private static readonly TimeSpan ExitPatience = TimeSpan.FromSeconds(1);
 
     private readonly IProtectionPolicy _policy;
     private readonly IProcessAccess _access;
@@ -51,7 +56,7 @@ public sealed class ProcessController : IProcessController
     public ActionResult Kill(ProcessKey key, ActionInitiator by, bool confirmed = false)
     {
         var target = Look(key);
-        var result = Act(key, ProcessAction.Kill, ProcessRights.Terminate, confirmed, static x => x.Terminate());
+        var result = Act(key, ProcessAction.Kill, ProcessRights.Terminate, confirmed, TerminateAndWait);
         return Finish(ProcessAction.Kill, target, by, result);
     }
 
@@ -100,11 +105,18 @@ public sealed class ProcessController : IProcessController
     public TreePlan PlanKillTree(ProcessKey root)
     {
         var verdict = _policy.Check(root, ProcessAction.KillTree);
-        if (!verdict.Allowed)
+        if (Explain(root, verdict) is { } answer)
+            Finish(ProcessAction.KillTree, Look(root), ActionInitiator.User, answer);
+
+        // При вопросе о корне потомков считаем: согласится человек, и закроются они все
+        if (verdict.Kind == VerdictKind.Refused)
             return new TreePlan(root, verdict, []);
 
         if (TryCapture() is not { } snapshot)
+        {
+            Finish(ProcessAction.KillTree, Look(root), ActionInitiator.User, ActionResult.Failed(GeneralFailure));
             return new TreePlan(root, ProtectionVerdict.Refuse(RefusalReason.Unknown), []);
+        }
 
         var items = new List<TreePlanItem>();
         if (Contains(snapshot, root))
@@ -135,6 +147,9 @@ public sealed class ProcessController : IProcessController
         var items = new List<TreeResultItem>();
         var seen = new HashSet<ProcessKey> { root };
 
+        // Кого не закрыли: номер в items и кто это. В журнал они попадут в конце, когда станет ясен исход
+        var left = new List<(int Index, Target Target)>();
+
         // Закрытые держим открытыми до конца: пока дескриптор жив, их PID никому не достанется,
         // и новый процесс с таким PID родителя точно их ребёнок
         var closed = new List<IVerifiedProcess>();
@@ -146,13 +161,21 @@ public sealed class ProcessController : IProcessController
 
             // Корня нет в снимке: его PID там может носить чужой процесс
             if (Contains(snapshot, root))
-                CloseChildren(snapshot, [root]);
+                CloseChildren(snapshot, [root], canClose: true);
 
-            for (var pass = 0; pass < MaxRepeatedSnapshots; pass++)
+            // Последний снимок никого не закрывает, а только называет тех, кого не успели
+            for (var pass = 0; pass <= MaxRepeatedSnapshots; pass++)
             {
-                if (TryCapture() is not { } fresh || !CloseChildren(fresh, closed.ConvertAll(x => x.Key)))
+                if (TryCapture() is not { } fresh
+                    || !CloseChildren(fresh, closed.ConvertAll(x => x.Key), canClose: pass < MaxRepeatedSnapshots))
+                {
                     break;
+                }
             }
+
+            WaitForExits();
+            foreach (var (index, node) in left)
+                Finish(ProcessAction.Kill, node, by, items[index].Result);
 
             return new TreeResult(rootResult, items);
         }
@@ -162,17 +185,55 @@ public sealed class ProcessController : IProcessController
                 process.Dispose();
         }
 
-        bool CloseChildren(ProcessSnapshot current, List<ProcessKey> parents)
+        bool CloseChildren(ProcessSnapshot current, List<ProcessKey> parents, bool canClose)
         {
             var before = items.Count;
             Walk(current, parents, seen, child =>
             {
                 var node = new Target(child.Key, child.ImageName, _inspector.Inspect(child.Key)?.ImagePath);
-                var result = Finish(ProcessAction.Kill, node, by, Close(child.Key, ProcessAction.Kill, confirmed: false, closed));
+                var result = canClose
+                    ? Close(child.Key, ProcessAction.Kill, confirmed: false, closed)
+                    : Forbid(child.Key, ProcessAction.Kill, confirmed: false) ?? ActionResult.Failed(RetryNeeded);
+                if (IsGone(result))
+                    Finish(ProcessAction.Kill, node, by, result);
+                else
+                    left.Add((items.Count, node));
+
                 items.Add(new TreeResultItem(child.Key, child.ImageName, result));
                 return IsGone(result);
             });
             return items.Count > before;
+        }
+
+        // Закрытые выходят не мгновенно, а conhost пропадает сам вслед за последней программой в своей консоли
+        void WaitForExits()
+        {
+            var started = _time.GetTimestamp();
+            foreach (var process in closed)
+                process.WaitForExit(Remaining());
+
+            // Сам «Вахтер» никуда не денется, ждать его незачем
+            var waiting = left.FindAll(x => items[x.Index].Result.Reason != RefusalReason.Self);
+            while (true)
+            {
+                foreach (var (index, node) in waiting)
+                {
+                    if (_inspector.Inspect(node.Key) is null)
+                        items[index] = items[index] with { Result = ActionResult.AlreadyExited };
+                }
+
+                waiting.RemoveAll(x => IsGone(items[x.Index].Result));
+                if (waiting.Count == 0 || Remaining() == TimeSpan.Zero)
+                    return;
+
+                Thread.Sleep(ExitPollMilliseconds);
+            }
+
+            TimeSpan Remaining()
+            {
+                var rest = ExitPatience - _time.GetElapsedTime(started);
+                return rest > TimeSpan.Zero ? rest : TimeSpan.Zero;
+            }
         }
     }
 
@@ -200,6 +261,16 @@ public sealed class ProcessController : IProcessController
     }
 
     private static bool Contains(ProcessSnapshot snapshot, ProcessKey key) => snapshot.Processes.Any(x => x.Key == key);
+
+    /// <summary>Не вышел за отведённое время: всё равно закрыт, Windows его уже не вернёт.</summary>
+    private static ActionResult TerminateAndWait(IVerifiedProcess process)
+    {
+        var result = process.Terminate();
+        if (result.Succeeded)
+            process.WaitForExit(ExitPatience);
+
+        return result;
+    }
 
     private static bool IsGone(ActionResult result) => result.Outcome is ActionOutcome.Done or ActionOutcome.AlreadyExited;
 
@@ -240,11 +311,17 @@ public sealed class ProcessController : IProcessController
     private ActionResult? Forbid(ProcessKey key, ProcessAction action, bool confirmed)
     {
         var verdict = _policy.Check(key, action);
+        return confirmed && verdict.Kind == VerdictKind.NeedsConfirmation ? null : Explain(key, verdict);
+    }
+
+    /// <summary>Решение политики как исход действия. null, если она пропускает.</summary>
+    private ActionResult? Explain(ProcessKey key, ProtectionVerdict verdict)
+    {
         if (verdict.Allowed)
             return null;
 
         if (verdict.Kind == VerdictKind.NeedsConfirmation)
-            return confirmed ? null : ActionResult.NeedsConfirmation(verdict.Reason);
+            return ActionResult.NeedsConfirmation(verdict.Reason);
 
         // Для политики исчезнувший процесс тоже «неизвестный», а человеку надо сказать, что он уже закрылся
         return verdict.Reason == RefusalReason.Unknown && _inspector.Inspect(key) is null
@@ -254,17 +331,35 @@ public sealed class ProcessController : IProcessController
 
     private ActionResult SuspendOnce(IVerifiedProcess process, Target target)
     {
-        if (_suspended.Find(target.Key) is not null)
-            return ActionResult.Done;
+        // Приостановки «Вахтера», которые ещё действуют. Записи мало: разморозить мог кто-то другой
+        SuspendedProcess? active = null;
+        if (_suspended.Find(target.Key) is { } known)
+        {
+            if (TryCapture() is not { } snapshot)
+                return ActionResult.Failed(GeneralFailure);
+            if (snapshot.Processes.FirstOrDefault(x => x.Key == target.Key) is not { } sample)
+                return ActionResult.AlreadyExited;
+            if (sample.IsSuspended)
+                return ActionResult.Done;
+
+            // Часть потоков стоит: прежняя приостановка на месте, работают только новые потоки
+            active = sample.SuspendedThreadCount > 0 ? known : null;
+        }
 
         // Запись раньше заморозки: после сбоя между ними лишняя разморозка безвредна, а забытый процесс так и стоял бы
-        var record = new SuspendedProcess(target.Key, target.Name ?? string.Empty, 1, _time.GetUtcNow().UtcDateTime);
+        var record = new SuspendedProcess(
+            target.Key, target.Name ?? string.Empty, (active?.Count ?? 0) + 1, _time.GetUtcNow().UtcDateTime);
         if (!_suspended.TrySet(record))
             return ActionResult.Failed(WriteFault);
 
         var result = process.Suspend();
-        if (!result.Succeeded)
+        if (result.Succeeded)
+            return result;
+
+        if (active is null)
             _suspended.Remove(target.Key);
+        else
+            _suspended.TrySet(active);
 
         return result;
     }

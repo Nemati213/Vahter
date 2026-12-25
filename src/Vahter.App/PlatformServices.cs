@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.IO;
 using Microsoft.Extensions.DependencyInjection;
 using Vahter.Core.Actions;
@@ -34,7 +33,7 @@ internal static class PlatformServices
             provider.GetRequiredService<TimeProvider>(), ProcessorInfo.LogicalProcessorCount));
 
         services.AddSingleton<IProtectionPolicy>(provider => new ProtectionPolicy(
-            provider.GetRequiredService<IProcessInspector>(), CreateProtectionContext()));
+            provider.GetRequiredService<IProcessInspector>(), ProtectionContexts.Create()));
         services.AddSingleton<IActionJournal>(provider => new JsonLinesActionJournal(
             GetDataFile("journal.jsonl"), provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton<ISuspendedProcessStore>(_ => new JsonSuspendedProcessStore(GetDataFile("suspended.json")));
@@ -58,17 +57,6 @@ internal static class PlatformServices
             provider.GetRequiredService<TimeProvider>()));
 
         services.AddSingleton<Func<RefusalReason, string>>(_ => RefusalText.For);
-    }
-
-    private static ProtectionContext CreateProtectionContext()
-    {
-        using var self = Process.GetCurrentProcess();
-        return new ProtectionContext(
-            self.Id,
-            self.SessionId,
-            Environment.GetFolderPath(Environment.SpecialFolder.Windows),
-            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData));
     }
 
     private static string GetDataFile(string name)

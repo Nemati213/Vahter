@@ -15,7 +15,15 @@ internal sealed unsafe class NativeBuffer : SafeHandleZeroOrMinusOneIsInvalid
 
     public uint Size { get; }
 
-    public byte* Pointer => (byte*)handle;
+    /// <summary>Освобождённую память не отдаёт: Windows записала бы снимок поверх чужих данных.</summary>
+    public byte* Pointer
+    {
+        get
+        {
+            ObjectDisposedException.ThrowIf(IsClosed || IsInvalid, this);
+            return (byte*)handle;
+        }
+    }
 
     protected override bool ReleaseHandle()
     {

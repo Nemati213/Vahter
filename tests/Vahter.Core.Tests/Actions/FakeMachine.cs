@@ -23,14 +23,19 @@ internal sealed class FakeMachine :
 
     public bool StoreFails { get; set; }
 
+    public bool SnapshotFails { get; set; }
+
     public Action<FakeProcess>? Terminated { get; set; }
+
+    /// <summary>Что случится, пока «Вахтер» ждёт выхода закрытого.</summary>
+    public Action<FakeProcess>? Waiting { get; set; }
 
     public ProcessController Controller(IProtectionPolicy? policy = null) =>
         new(policy ?? this, this, this, this, this, this, TimeProvider.System);
 
-    public FakeProcess Add(int pid, long createTime, int parentPid = 0, string name = "app.exe")
+    public FakeProcess Add(int pid, long createTime, int parentPid = 0, string name = "app.exe", string? folder = null)
     {
-        var process = new FakeProcess(this, new ProcessKey(pid, createTime), parentPid, name);
+        var process = new FakeProcess(this, new ProcessKey(pid, createTime), parentPid, name, folder ?? @"C:\Apps");
         _alive.Add(process);
         return process;
     }
@@ -42,7 +47,18 @@ internal sealed class FakeMachine :
     public ProcessSnapshot Capture()
     {
         Captures++;
-        var processes = _alive.ConvertAll(x => new ProcessSample { Key = x.Key, ParentPid = x.ParentPid, ImageName = x.Name });
+        if (SnapshotFails)
+            throw new InvalidOperationException("Снимок не удался");
+
+        var processes = _alive.ConvertAll(x => new ProcessSample
+        {
+            Key = x.Key,
+            ParentPid = x.ParentPid,
+            ImageName = x.Name,
+            ThreadCount = FakeProcess.Threads,
+            SuspendedThreadCount = x.SuspendedThreads,
+            IsSuspended = x.SuspendedThreads == FakeProcess.Threads,
+        });
         return new ProcessSnapshot(DateTime.UtcNow, Captures, processes);
     }
 
@@ -55,7 +71,7 @@ internal sealed class FakeMachine :
             {
                 Key = key,
                 ImageName = process.Name,
-                ImagePath = @"C:\Apps\" + process.Name,
+                ImagePath = process.Folder + '\\' + process.Name,
                 IsCritical = false,
                 IsProtected = false,
                 SessionId = 1,
@@ -106,15 +122,27 @@ internal sealed class FakeMachine :
     }
 }
 
-internal sealed class FakeProcess(FakeMachine machine, ProcessKey key, int parentPid, string name) : IVerifiedProcess
+internal sealed class FakeProcess(FakeMachine machine, ProcessKey key, int parentPid, string name, string folder) : IVerifiedProcess
 {
+    public const int Threads = 2;
+
     public ProcessKey Key => key;
 
     public int ParentPid => parentPid;
 
     public string Name => name;
 
+    public string Folder => folder;
+
     public int SuspendCount { get; set; }
+
+    /// <summary>В замороженный процесс добавили поток, и он работает.</summary>
+    public bool HasLooseThread { get; set; }
+
+    public int SuspendedThreads => SuspendCount == 0 ? 0 : HasLooseThread ? Threads - 1 : Threads;
+
+    /// <summary>Windows его уже закрывает, но выйти он не может: ждёт драйвер.</summary>
+    public bool IsStuck { get; set; }
 
     public int Disposed { get; private set; }
 
@@ -129,6 +157,16 @@ internal sealed class FakeProcess(FakeMachine machine, ProcessKey key, int paren
         machine.Exit(this);
         machine.Terminated?.Invoke(this);
     });
+
+    public bool WaitForExit(TimeSpan timeout)
+    {
+        machine.Log.Add("wait");
+        machine.Waiting?.Invoke(this);
+        if (IsStuck)
+            Thread.Sleep(timeout);
+
+        return !IsStuck;
+    }
 
     public ActionResult Suspend() => Do("suspend", () => SuspendCount++);
 

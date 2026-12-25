@@ -15,7 +15,8 @@ public sealed unsafe class NtProcessSnapshotSource : IProcessSnapshotSource, IDi
 
     private readonly TimeProvider _time;
     private readonly Lock _lock = new();
-    private NativeBuffer _buffer = new(InitialSize);
+    private readonly Func<uint, NativeBuffer> _allocate;
+    private NativeBuffer _buffer;
     private bool _disposed;
 
     // Имена прошлого кадра: без них каждую секунду создавались бы сотни одинаковых строк
@@ -23,9 +24,16 @@ public sealed unsafe class NtProcessSnapshotSource : IProcessSnapshotSource, IDi
     private Dictionary<ProcessKey, string> _nextNames = [];
 
     public NtProcessSnapshotSource(TimeProvider time)
+        : this(time, InitialSize, static size => new NativeBuffer(size))
+    {
+    }
+
+    internal NtProcessSnapshotSource(TimeProvider time, uint initialSize, Func<uint, NativeBuffer> allocate)
     {
         ArgumentNullException.ThrowIfNull(time);
         _time = time;
+        _allocate = allocate;
+        _buffer = allocate(initialSize);
     }
 
     public ProcessSnapshot Capture()
@@ -65,8 +73,11 @@ public sealed unsafe class NtProcessSnapshotSource : IProcessSnapshotSource, IDi
                 throw new Win32Exception(Nt.RtlNtStatusToDosError(status));
 
             var size = checked(Math.Max(needed, _buffer.Size) + Spare);
+
+            // Сначала новый: не дали памяти, значит старый цел и следующий снимок сработает
+            var larger = _allocate(size);
             _buffer.Dispose();
-            _buffer = new NativeBuffer(size);
+            _buffer = larger;
         }
     }
 
@@ -108,6 +119,7 @@ public sealed unsafe class NtProcessSnapshotSource : IProcessSnapshotSource, IDi
             name = key.Pid == SystemPid ? "System" : ReadName(process->ImageName, start, length);
         _nextNames[key] = name;
 
+        var suspended = CountSuspendedThreads(process);
         return new ProcessSample
         {
             Key = key,
@@ -122,7 +134,10 @@ public sealed unsafe class NtProcessSnapshotSource : IProcessSnapshotSource, IDi
             WriteBytes = process->WriteTransferCount,
             ThreadCount = (int)process->NumberOfThreads,
             HandleCount = (int)process->HandleCount,
-            IsSuspended = IsSuspended(process),
+            SuspendedThreadCount = suspended,
+
+            // Процесс совсем без потоков (Secure System) не заморожен
+            IsSuspended = suspended > 0 && suspended == process->NumberOfThreads,
         };
     }
 
@@ -136,23 +151,20 @@ public sealed unsafe class NtProcessSnapshotSource : IProcessSnapshotSource, IDi
         return new string(name.Buffer, 0, name.Length / sizeof(char));
     }
 
-    private static bool IsSuspended(SystemProcessInformation* process)
+    private static int CountSuspendedThreads(SystemProcessInformation* process)
     {
-        // Процесс совсем без потоков (Secure System) не заморожен
-        if (process->NumberOfThreads == 0)
-            return false;
-
+        var count = 0;
         var threads = new ReadOnlySpan<SystemThreadInformation>(process + 1, (int)process->NumberOfThreads);
         foreach (ref readonly var thread in threads)
         {
-            if (thread.ThreadState != SystemThreadInformation.StateWaiting
-                || thread.WaitReason != SystemThreadInformation.WaitReasonSuspended)
+            if (thread.ThreadState == SystemThreadInformation.StateWaiting
+                && thread.WaitReason == SystemThreadInformation.WaitReasonSuspended)
             {
-                return false;
+                count++;
             }
         }
 
-        return true;
+        return count;
     }
 
     private static InvalidDataException Corrupted() => new("Снимок процессов не разобран: запись выходит за буфер");

@@ -18,6 +18,7 @@ public sealed class TestTargetProcess : IDisposable
 {
     private static readonly TimeSpan StartTimeout = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan ExitTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan TickTimeout = TimeSpan.FromSeconds(30);
 
     private readonly Process _process;
     private readonly List<ProcessKey> _descendants = [];
@@ -54,9 +55,13 @@ public sealed class TestTargetProcess : IDisposable
     public bool HasExited => _process.HasExited;
 
     /// <summary>Запускает Vahter.TestTarget и ждёт, пока он и всё его дерево будут готовы.</summary>
-    public static TestTargetProcess Start(params string[] arguments)
+    public static TestTargetProcess Start(params string[] arguments) =>
+        StartFile(Path.Combine(AppContext.BaseDirectory, "Vahter.TestTarget.exe"), arguments);
+
+    /// <summary>То же для копии подопытного из <see cref="TargetFolder"/>.</summary>
+    public static TestTargetProcess StartFile(string exePath, params string[] arguments)
     {
-        var start = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "Vahter.TestTarget.exe"))
+        var start = new ProcessStartInfo(exePath)
         {
             UseShellExecute = false,
             CreateNoWindow = true,
@@ -89,6 +94,23 @@ public sealed class TestTargetProcess : IDisposable
     }
 
     public bool WaitForExit(TimeSpan timeout) => _process.WaitForExit(timeout);
+
+    /// <summary>Подопытный с --ticks работает: счётчик пошёл дальше.</summary>
+    public bool TicksGrow()
+    {
+        var seen = LastTick;
+        return SpinWait.SpinUntil(() => LastTick > seen + 2, TickTimeout);
+    }
+
+    /// <summary>Подопытный с --ticks стоит: счётчик не меняется.</summary>
+    public bool TicksStand()
+    {
+        // Уже напечатанное до заморозки ещё может дочитываться из канала
+        Thread.Sleep(300);
+        var seen = LastTick;
+        Thread.Sleep(500);
+        return LastTick == seen;
+    }
 
     public void Dispose()
     {

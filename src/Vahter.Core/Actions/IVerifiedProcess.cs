@@ -9,6 +9,10 @@ public interface IVerifiedProcess : IDisposable
 
     ActionResult Terminate();
 
+    /// <summary>Ждёт, пока процесс выйдет: после <see cref="Terminate"/> Windows закрывает его не мгновенно.</summary>
+    /// <returns>false, если за это время он не вышел.</returns>
+    bool WaitForExit(TimeSpan timeout);
+
     /// <summary>Добавляет одну приостановку. Windows их считает.</summary>
     ActionResult Suspend();
 

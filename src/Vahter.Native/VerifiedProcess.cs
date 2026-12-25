@@ -19,6 +19,23 @@ internal sealed class VerifiedProcess(ProcessKey key, SafeProcessHandle? handle)
 
     public ActionResult Terminate() => Act(h => FromStatus(h, Nt.NtTerminateProcess(h, KilledExitCode)));
 
+    public bool WaitForExit(TimeSpan timeout)
+    {
+        if (handle is null)
+            return false;
+
+        switch (PInvoke.WaitForSingleObject(handle, (uint)Math.Clamp(timeout.TotalMilliseconds, 0, int.MaxValue)))
+        {
+            case WAIT_EVENT.WAIT_OBJECT_0:
+                return true;
+            case WAIT_EVENT.WAIT_TIMEOUT:
+                return false;
+            default:
+                // Права ждать Windows не дала: остаётся спрашивать
+                return SpinWait.SpinUntil(() => ProcessHandles.HasExited(handle), timeout);
+        }
+    }
+
     public ActionResult Suspend() => Act(h => FromStatus(h, Nt.NtSuspendProcess(h)));
 
     public ActionResult Resume() => Act(h => FromStatus(h, Nt.NtResumeProcess(h)));

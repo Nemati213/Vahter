@@ -13,6 +13,8 @@ internal static unsafe class ImagePaths
     private const int MaxChars = 32767;
     private const int DriveRefreshMilliseconds = 10_000;
     private const string DevicePrefix = @"\Device\";
+    private const string LocalDiskPrefix = @"\Device\HarddiskVolume";
+    private const string LongPathPrefix = @"\\?\";
     private const string NetworkPrefix = @"\Device\Mup\";
 
     private static DriveTable s_drives = DriveTable.Read();
@@ -92,6 +94,50 @@ internal static unsafe class ImagePaths
         return path;
     }
 
+    /// <summary>
+    /// Раскрывает короткие имена 8.3 вроде PROGRA~1. Длинное имя знает только диск, поэтому сетевые пути не трогает:
+    /// за ними пришлось бы идти в сеть. Не вышло: путь остаётся как был.
+    /// </summary>
+    public static string? ToLongPath(string? path)
+    {
+        if (path is null || !path.Contains('~') || !IsOnLocalDisk(path))
+            return path;
+
+        var buffer = ArrayPool<char>.Shared.Rent(MaxChars);
+        try
+        {
+            // С префиксом Windows не меняет путь сама и не ограничивает его длину
+            fixed (char* source = LongPathPrefix + path)
+            fixed (char* text = buffer)
+            {
+                var length = (int)PInvoke.GetLongPathName(source, text, (uint)buffer.Length);
+                return length > LongPathPrefix.Length && length < buffer.Length
+                    ? new string(text, LongPathPrefix.Length, length - LongPathPrefix.Length)
+                    : path;
+            }
+        }
+        finally
+        {
+            ArrayPool<char>.Shared.Return(buffer);
+        }
+    }
+
+    // Буква бывает и у сетевого диска, поэтому смотреть надо, что за ней стоит
+    private static bool IsOnLocalDisk(string path) =>
+        path.Length > 3
+        && path[1] == ':'
+        && path[2] == '\\'
+        && QueryDevice(path[..2]) is { } device
+        && device.StartsWith(LocalDiskPrefix, StringComparison.OrdinalIgnoreCase);
+
+    private static string? QueryDevice(string drive)
+    {
+        const int Size = 1024;
+        var target = stackalloc char[Size];
+        fixed (char* name = drive)
+            return PInvoke.QueryDosDevice(name, target, Size) != 0 ? new string(target) : null;
+    }
+
     private sealed record DriveTable(long ReadAt, (string Drive, string Device)[] Drives)
     {
         public static DriveTable Read()
@@ -122,14 +168,6 @@ internal static unsafe class ImagePaths
             }
 
             return null;
-        }
-
-        private static string? QueryDevice(string drive)
-        {
-            const int Size = 1024;
-            var target = stackalloc char[Size];
-            fixed (char* name = drive)
-                return PInvoke.QueryDosDevice(name, target, Size) != 0 ? new string(target) : null;
         }
     }
 }
