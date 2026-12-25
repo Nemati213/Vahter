@@ -1,3 +1,4 @@
+using Vahter.Core.Processes;
 using Vahter.Core.Tree;
 
 namespace Vahter.Core.Programs;
@@ -10,6 +11,23 @@ public sealed class ProgramAggregator : IProgramAggregator
         "explorer.exe", "services.exe", "svchost.exe", "wininit.exe", "winlogon.exe",
         "smss.exe", "csrss.exe", "userinit.exe", "sihost.exe", "System",
     };
+
+    // Имя файла не говорит, что за программа в них работает: каждый корень считается отдельной
+    private static readonly HashSet<string> ShellsAndRuntimes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "cmd", "powershell", "pwsh", "bash", "sh", "wsl", "conhost", "OpenConsole", "WindowsTerminal",
+        "node", "python", "pythonw", "java", "javaw", "dotnet", "wscript", "cscript", "mshta",
+        "rundll32", "msiexec", "perl", "ruby", "php",
+    };
+
+    private readonly Func<ProcessKey, string?> _pathOf;
+
+    /// <param name="pathOf">Полный путь к файлу процесса, null, если неизвестен. Зовётся для корней в каждом кадре.</param>
+    public ProgramAggregator(Func<ProcessKey, string?> pathOf)
+    {
+        ArgumentNullException.ThrowIfNull(pathOf);
+        _pathOf = pathOf;
+    }
 
     public IReadOnlyList<ProgramSummary> Aggregate(ProcessTree tree)
     {
@@ -28,7 +46,7 @@ public sealed class ProgramAggregator : IProgramAggregator
             var group = inherited;
             if (group is null || isLauncher)
             {
-                var id = node.Sample.ImageName.ToLowerInvariant();
+                var id = GetId(node);
                 if (!groups.TryGetValue(id, out group))
                     groups.Add(id, group = new Group(id));
                 group.Roots.Add(node);
@@ -45,6 +63,23 @@ public sealed class ProgramAggregator : IProgramAggregator
             .Select(Summarize)
             .OrderByDescending(p => p.Total.PrivateBytes)
             .ThenBy(p => p.Id, StringComparer.Ordinal)];
+    }
+
+    private string GetId(ProcessNode root)
+    {
+        // С путём такой ключ не совпадёт: в нём нет обратной черты
+        if (IsShellOrRuntime(root.Sample.ImageName) || _pathOf(root.Key) is not { Length: > 0 } path)
+            return root.Key.ToString();
+
+        return path.ToUpperInvariant();
+    }
+
+    private static bool IsShellOrRuntime(string imageName)
+    {
+        var name = imageName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? imageName[..^4] : imageName;
+
+        // У Python номер версии бывает прямо в имени: python3.12.exe
+        return ShellsAndRuntimes.Contains(name) || name.StartsWith("python3", StringComparison.OrdinalIgnoreCase);
     }
 
     private static ProgramSummary Summarize(Group group)

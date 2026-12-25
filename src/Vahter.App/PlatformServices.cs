@@ -24,7 +24,11 @@ internal static class PlatformServices
         services.AddSingleton<IProcessAccess>(_ => new ProcessAccess());
         services.AddSingleton<IProcessDescriber>(_ => new ProcessDescriber());
         services.AddSingleton<IMemoryStatusSource>(_ => new SystemMemoryStatusSource());
-        services.AddSingleton<IProgramAggregator>(_ => new ProgramAggregator());
+        services.AddSingleton<IProgramAggregator>(provider =>
+        {
+            var describer = provider.GetRequiredService<IProcessDescriber>();
+            return new ProgramAggregator(key => describer.Describe(key).ImagePath);
+        });
         services.AddSingleton<IMemoryPressureEvaluator>(_ => new MemoryPressureEvaluator());
         services.AddSingleton<IProcessTreeBuilder>(provider => new ProcessTreeBuilder(
             provider.GetRequiredService<TimeProvider>(), ProcessorInfo.LogicalProcessorCount));
@@ -42,6 +46,7 @@ internal static class PlatformServices
             provider.GetRequiredService<IProcessTreeBuilder>(),
             provider.GetRequiredService<IProgramAggregator>(),
             provider.GetRequiredService<IMemoryPressureEvaluator>(),
+            provider.GetRequiredService<IProcessDescriber>(),
             provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton<IProcessController>(provider => new ProcessController(
             provider.GetRequiredService<IProtectionPolicy>(),

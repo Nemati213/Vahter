@@ -7,11 +7,15 @@ namespace Vahter.Core.Monitoring;
 
 public sealed class ProcessMonitor : IProcessMonitor
 {
+    // Windows считает время процессора шагами около 16 мс: на коротком промежутке один шаг выглядит большой загрузкой
+    private static readonly TimeSpan MinGap = TimeSpan.FromMilliseconds(500);
+
     private readonly IProcessSnapshotSource _snapshots;
     private readonly IMemoryStatusSource _memory;
     private readonly IProcessTreeBuilder _trees;
     private readonly IProgramAggregator _programs;
     private readonly IMemoryPressureEvaluator _pressure;
+    private readonly IProcessDescriber _describer;
     private readonly TimeProvider _time;
 
     private readonly Lock _gate = new();
@@ -22,6 +26,7 @@ public sealed class ProcessMonitor : IProcessMonitor
     private bool _disposed;
     private int _callbackThreadId;
     private ProcessSnapshot? _previous;
+    private IReadOnlyCollection<ProcessKey> _exited = [];
     private volatile MonitorFrame? _lastFrame;
 
     public ProcessMonitor(
@@ -30,6 +35,7 @@ public sealed class ProcessMonitor : IProcessMonitor
         IProcessTreeBuilder trees,
         IProgramAggregator programs,
         IMemoryPressureEvaluator pressure,
+        IProcessDescriber describer,
         TimeProvider time)
     {
         ArgumentNullException.ThrowIfNull(snapshots);
@@ -37,6 +43,7 @@ public sealed class ProcessMonitor : IProcessMonitor
         ArgumentNullException.ThrowIfNull(trees);
         ArgumentNullException.ThrowIfNull(programs);
         ArgumentNullException.ThrowIfNull(pressure);
+        ArgumentNullException.ThrowIfNull(describer);
         ArgumentNullException.ThrowIfNull(time);
 
         _snapshots = snapshots;
@@ -44,6 +51,7 @@ public sealed class ProcessMonitor : IProcessMonitor
         _trees = trees;
         _programs = programs;
         _pressure = pressure;
+        _describer = describer;
         _time = time;
     }
 
@@ -112,19 +120,22 @@ public sealed class ProcessMonitor : IProcessMonitor
             Task wake;
             lock (_gate)
             {
-                // Просьбы во время сбора склеятся в один следующий кадр
+                // Просьбы во время сбора и паузы склеятся в один следующий кадр
                 _wake = NewSignal();
                 wake = _wake.Task;
             }
 
             CaptureFrame(stop);
+            await Task.Delay(MinGap, _time, stop).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
 
-            TimeSpan interval;
+            TimeSpan rest;
             lock (_gate)
-                interval = _interval;
+                rest = _interval - MinGap;
+            if (rest <= TimeSpan.Zero)
+                continue;
 
             using var delayStop = CancellationTokenSource.CreateLinkedTokenSource(stop);
-            var delay = Task.Delay(interval, _time, delayStop.Token);
+            var delay = Task.Delay(rest, _time, delayStop.Token);
             await Task.WhenAny(wake, delay).ConfigureAwait(false);
             await delayStop.CancelAsync().ConfigureAwait(false);
         }
@@ -141,6 +152,7 @@ public sealed class ProcessMonitor : IProcessMonitor
             var memory = _memory.Read();
             var pressure = _pressure.Evaluate(memory, programs);
             frame = new MonitorFrame(snapshot.CapturedAtUtc, tree, programs, memory, pressure);
+            ForgetExited(tree);
             _previous = snapshot;
         }
         catch (Exception error)
@@ -151,6 +163,16 @@ public sealed class ProcessMonitor : IProcessMonitor
 
         _lastFrame = frame;
         Notify(FrameReady, frame, stop);
+    }
+
+    /// <summary>Без этого кэш описаний рос бы с каждым запущенным процессом.</summary>
+    private void ForgetExited(ProcessTree current)
+    {
+        // На кадр позже: интерфейс ещё может рисовать прошлый кадр, где эти процессы есть
+        _describer.Forget(_exited);
+        _exited = _previous is null
+            ? []
+            : [.. _previous.Processes.Select(process => process.Key).Where(key => !current.Contains(key))];
     }
 
     private void Notify<T>(Action<T>? handlers, T value, CancellationToken stop)

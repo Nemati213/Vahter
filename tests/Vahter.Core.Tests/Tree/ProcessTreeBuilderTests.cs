@@ -78,4 +78,36 @@ public sealed class ProcessTreeBuilderTests
 
         Assert.Equal(1, tree.Node(10).Own.CpuPercent, 3);
     }
+
+    [Fact]
+    public void Io_speed_counts_reads_and_writes_over_the_gap()
+    {
+        var tree = Builder().Build(
+            Snapshot(1, Process(10, 0, 100) with { ReadBytes = 1000, WriteBytes = 500 }),
+            Snapshot(3, Process(10, 0, 100) with { ReadBytes = 4000, WriteBytes = 1500 }));
+
+        Assert.Equal(2000, tree.Node(10).Own.IoBytesPerSecond, 3);
+        Assert.True(tree.Node(10).Own.HasRates);
+    }
+
+    [Fact]
+    public void Io_counter_that_went_back_is_not_a_negative_speed()
+    {
+        var tree = Builder().Build(
+            Snapshot(1, Process(10, 0, 100) with { ReadBytes = 4000 }),
+            Snapshot(2, Process(10, 0, 100) with { ReadBytes = 1000 }));
+
+        Assert.Equal(0, tree.Node(10).Own.IoBytesPerSecond);
+    }
+
+    [Fact]
+    public void Io_history_of_a_new_process_is_not_a_speed()
+    {
+        // Второй получил PID завершившегося: его счётчики к прошлому кадру не относятся
+        var tree = Builder().Build(
+            Snapshot(1, Process(10, 0, 100)),
+            Snapshot(2, Process(20, 0, 150) with { ReadBytes = 5000 }, Process(10, 0, 150) with { WriteBytes = 5000 }));
+
+        Assert.All(tree.All, node => Assert.Equal((0d, false), (node.Own.IoBytesPerSecond, node.Own.HasRates)));
+    }
 }

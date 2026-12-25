@@ -12,7 +12,10 @@ public sealed record MonitorFrame(
     MemoryStatus Memory,
     MemoryPressure Pressure);
 
-/// <summary>Раз в промежуток собирает кадр в своём потоке, не в потоке интерфейса.</summary>
+/// <summary>
+/// Раз в промежуток собирает кадр в своём потоке, не в потоке интерфейса.
+/// Чаще двух кадров в секунду не бывает: на коротком промежутке загрузка получается ложной.
+/// </summary>
 public interface IProcessMonitor : IAsyncDisposable
 {
     /// <summary>Приходит из фонового потока.</summary>
@@ -25,9 +28,9 @@ public interface IProcessMonitor : IAsyncDisposable
 
     void Start(TimeSpan interval);
 
-    /// <summary>Меняет частоту на ходу, например когда окно свёрнуто.</summary>
+    /// <summary>Меняет частоту на ходу, например когда окно свёрнуто. Следующий кадр приходит раньше срока.</summary>
     void SetInterval(TimeSpan interval);
 
-    /// <summary>Просит кадр сейчас, не дожидаясь срока: после действия над процессом.</summary>
+    /// <summary>Просит кадр раньше срока: после действия над процессом. Несколько просьб подряд дают один кадр.</summary>
     void RequestRefresh();
 }
