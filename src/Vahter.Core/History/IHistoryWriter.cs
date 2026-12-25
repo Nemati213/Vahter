@@ -4,9 +4,13 @@ using Vahter.Core.Processes;
 namespace Vahter.Core.History;
 
 /// <summary>Замер за один промежуток. Только те процессы, которые заметно работали: остальные не пишутся.</summary>
-/// <param name="Range">За какое время.</param>
+/// <param name="Range">За какое время. Обычно ровно <see cref="Step"/>.</param>
 /// <param name="Items">Процессы.</param>
-public sealed record LoadBatch(TimeRange Range, IReadOnlyList<ProcessLoad> Items);
+public sealed record LoadBatch(TimeRange Range, IReadOnlyList<ProcessLoad> Items)
+{
+    /// <summary>На такой промежуток рассчитано хранилище.</summary>
+    public static readonly TimeSpan Step = TimeSpan.FromSeconds(5);
+}
 
 /// <summary>Сколько процесс израсходовал за промежуток.</summary>
 public sealed record ProcessLoad
@@ -69,7 +73,10 @@ public sealed record MemoryEvent(
 
 public sealed record MemoryEventCulprit(string ImageName, long Bytes);
 
-/// <summary>Запись истории. Можно вызывать из любого потока.</summary>
+/// <summary>
+/// Запись истории. Можно вызывать из любого потока. Сбой диска не бросает: что не записалось, ждёт следующей попытки,
+/// а если ждёт слишком долго, теряется, и в истории остаётся пробел <see cref="GapReason.WriteFailed"/>.
+/// </summary>
 public interface IHistoryWriter
 {
     /// <summary>Ставит в очередь и не ждёт диска. На диск замеры уходят пачкой примерно раз в минуту.</summary>

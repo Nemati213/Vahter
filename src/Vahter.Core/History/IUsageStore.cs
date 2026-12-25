@@ -45,17 +45,21 @@ public sealed record UsageReport(
     TimeSpan FocusKnown,
     TimeSpan Away);
 
-/// <summary>Хранит суммы по четвертям часа. Можно вызывать из любого потока.</summary>
+/// <summary>
+/// Хранит суммы по четвертям часа. Можно вызывать из любого потока.
+/// Не записалось или не прочиталось: <see cref="IOException"/>.
+/// </summary>
 public interface IUsageStore
 {
     Task<UsageProgress> GetProgressAsync(CancellationToken cancellationToken);
 
     /// <summary>
     /// Прибавляет и сдвигает границу одной транзакцией: после сбоя время не потеряется и не посчитается дважды.
+    /// При исключении не записано ничего, и ту же прибавку надо повторить.
     /// </summary>
     Task AddAsync(IReadOnlyList<UsageQuarter> quarters, UsageProgress progress, CancellationToken cancellationToken);
 
-    /// <param name="range">Границы кратны 15 минутам.</param>
+    /// <param name="range">Считаются четверти, которые начались внутри него, поэтому соседние отрезки складываются без повторов.</param>
     /// <param name="limit">Сколько программ вернуть.</param>
     Task<UsageReport> ReadAsync(TimeRange range, int limit, CancellationToken cancellationToken);
 }

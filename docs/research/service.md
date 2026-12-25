@@ -4,7 +4,7 @@
 - **[П]** проверено: по исходникам или документации, либо опытом на этой машине (Windows 11, без прав администратора, только свои процессы).
 - **[Н]** не проверено: предположение или знание по памяти. Проверить до кода.
 
-Фрагменты C# не компилировались. Пробы не сохранены. Задача 1 (раздел 6) сделана: где код в `Core/Ipc` и `Core/History` расходится с этим файлом, верен код.
+Фрагменты C# не компилировались. Пробы не сохранены. Задача 1 (раздел 6) сделана: и задача 2 тоже. Где код в `Core/Ipc`, `Core/History` и `Vahter.Storage` расходится с этим файлом, верен код.
 
 ## 1. Именованный канал
 
@@ -94,7 +94,7 @@ static ProcessKey ReadKey(int eventId, int version, ReadOnlySpan<byte> d)
 
 ## 4. История в SQLite
 
-Замеры [П], Python и SQLite 3.50.4, не `Microsoft.Data.Sqlite`; в .NET перемерить:
+Первые замеры [П], Python и SQLite 3.50.4, не `Microsoft.Data.Sqlite`:
 
 | План | Строк в пачке | Запись, медиана | Байт на строку |
 |---|---|---|---|
@@ -103,24 +103,28 @@ static ProcessKey ReadKey(int eventId, int version, ReadOnlySpan<byte> d)
 | 70 активных, шаг 5 с, пачка раз в 60 с | 840 | 3,9 мс | 36,7 |
 | 200 процессов, шаг 1 мин | 200 | 0,9 мс | 37,1 |
 
+**Готово: `src/Vahter.Storage`.** Таблицы в `Schema.cs`, вход через `HistoryStore.Open`. Что решено и почему:
 - Ключ `(t, p)`, а не `(p, t)`: пачка в 27 000 строк пишется 113 мс вместо 1052 мс.
 - Всё подряд раз в секунду дало бы около 61 МБ в час (расчёт), поэтому писать только активных. Один замер здесь: из 487 процессов за 5 с заметно работали 68 (процессор от 50 мс, память от 1 МБ или диск от 64 КБ).
-- Секунды держать в памяти за последние 10-15 минут. На диск: 5 с на 24 часа, минуты на 7 дней, часы на 180 дней. Расчёт: около 45 + 75 + 32 = 150 МБ. Предел файла 256 МБ через `max_page_count`, при приближении удалять старое.
-- `auto_vacuum=INCREMENTAL` (до создания таблиц), `journal_mode=WAL`, `synchronous=NORMAL`, `cache_size=-1024`. Пишет один поток, одна пачка в минуту. Действия и события памяти записывать сразу.
+- На диске 5 с за 24 часа, минуты за 7 дней, часы за 180 дней. Каждый замер сразу прибавляется ко всем трём таблицам, поэтому прореживания нет: из подробных таблиц просто удаляется старое.
+- Начало пятисекундной строки к сетке не прижато: таймер неточен, и на графике были бы дыры и двойные столбики.
+- Предел файла 256 МБ (`max_page_count`). С 90% каждая запись удаляет двадцатую часть самых старых замеров. Время работы программ и журнал при этом не трогаются.
+- `auto_vacuum` не нужен: возврат места Windows вместе с поиском ненужных строк останавливал запись на 33 с. SQLite займёт свободное место сам.
+- `journal_mode=WAL`, `synchronous=NORMAL`, `cache_size=-1024`. Пишет один поток, одна пачка в минуту. Действия, события памяти и пробелы пишутся сразу.
+- Диск не принял запись: замеры за 15 минут ждут в памяти, более старые теряются и становятся пробелом `WriteFailed`.
+- Испорченный файл откладывается как `history.db.bad`. Проверяется только при открытии, порча посреди работы не лечится.
+- Пробелы короче одного шага графика не отдаются, соседние сливаются: Modern Standby засыпает сотни раз в день.
 
-```sql
-CREATE TABLE process(id INTEGER PRIMARY KEY, pid INTEGER NOT NULL, created INTEGER NOT NULL,
-  parent_pid INTEGER, parent_created INTEGER, name TEXT NOT NULL, path TEXT,
-  exited INTEGER, exit_code INTEGER, UNIQUE(pid, created)) STRICT;
-CREATE TABLE sample_5s(t INTEGER NOT NULL, p INTEGER NOT NULL, cpu INTEGER, cpu_max INTEGER,
-  private_kb INTEGER, ws_kb INTEGER, read_kb INTEGER, write_kb INTEGER, n INTEGER,
-  PRIMARY KEY(t, p)) STRICT, WITHOUT ROWID; -- sample_1m и sample_1h такие же
-CREATE TABLE action(id INTEGER PRIMARY KEY, t INTEGER NOT NULL, kind TEXT NOT NULL, p INTEGER,
-  source TEXT NOT NULL, outcome TEXT NOT NULL, reason TEXT) STRICT;
-CREATE TABLE memory_event(id INTEGER PRIMARY KEY, t INTEGER NOT NULL, free_ram_kb INTEGER,
-  commit_kb INTEGER, commit_limit_kb INTEGER, culprits TEXT) STRICT;
-CREATE TABLE gap(t_from INTEGER NOT NULL, t_to INTEGER NOT NULL, reason TEXT NOT NULL) STRICT;
-```
+Замер в .NET 25.12.2026, Release, полная база (по 70 процессов за 5 с, 150 за минуту, 300 за час, 300 программ) [П]:
+
+| Что | Итог |
+|---|---|
+| Запись минуты, 840 замеров | обычно 20 мс, худшая 0,4 с |
+| Поиск ненужных строк, раз в сутки | 3 с |
+| Кто грузил: час, сутки, неделя | 0,1 с, 0,5 с, 0,2 с |
+| Кто грузил: 180 дней | 2,6 с |
+| Время работы программ за неделю | 0,3 с |
+| Место | 41 байт на замер, 30 МБ на 90 дней времени работы. Всего около 185 МБ (расчёт) |
 
 - В `process` писать только процессы, на которые ссылается замер, действие или событие, а не каждый запуск: их бывает 12 000 в час (раздел 7).
 - Миграции: `PRAGMA user_version`, каждый шаг в транзакции. Версия файла новее программы: не открывать и сказать об этом.
@@ -141,7 +145,7 @@ CREATE TABLE gap(t_from INTEGER NOT NULL, t_to INTEGER NOT NULL, reason TEXT NOT
 | № | Задача | Файлы |
 |---|---|---|
 | 1 | Контракты и протокол: запросы, ответы, кадр, пределы | `Core/Ipc/`, `Core/History/` (только интерфейсы) |
-| 2 | Хранилище: схема, миграции, пачки, прореживание, предел | проект для SQLite согласовать |
+| 2 | Хранилище: схема, миграции, пачки, предел. Готово | `src/Vahter.Storage/` |
 | 3 | Канал: создание, проверка сторон, частота | `Native/Pipes/` |
 | 4 | События: ETW, разбор, разница снимков | `Native/Events/` |
 | 5 | Служба: хост, обработчик команд, политика, журнал | `Service/` |
@@ -152,17 +156,17 @@ CREATE TABLE gap(t_from INTEGER NOT NULL, t_to INTEGER NOT NULL, reason TEXT NOT
 | 10 | Список за день и неделю | `App/Usage/` |
 | 11 | Значок у часов и автозагрузка | `Native/Tray/`, `App/Tray/` |
 
-Задача 1 готова. Кто что реализует:
+Задачи 1 и 2 готовы. Кто что реализует:
 
 | № | Интерфейс |
 |---|---|
-| 2 | `IHistoryWriter`, `IHistoryReader`, `IUsageStore` |
+| 2 | `IHistoryWriter`, `IHistoryReader`, `IUsageStore`: готовы, `HistoryStore` |
 | 3 | `IServiceListener`, `IServiceClient`. Кадры и проверка запроса уже есть: `FrameCodec` |
 | 4 | `IProcessEventSource` |
 | 5 | `IServiceRequestHandler` |
 | 8 | `ISleepLog` |
 
-Для задачи 2: журнал действий хранится как `JournalEntry`, поэтому таблице `action` из раздела 4 не хватает столбцов: правило, код ошибки, параметр. Границы счёта (`UsageProgress`) тоже надо где-то хранить.
+Для задачи 5: замеры отдавать отрезками по 5 с (`LoadBatch.Step`), отрезок со сном внутри разрезать. Ответа на действие запись в историю ждать не должна: занятый файл держит её до 5 с.
 
 Порядок: 1, затем 2, 3, 4, 7, 8, 9 параллельно, затем 5, 6, 10 и 11. Историю от лица приложения (1, 2, 6 и источник по снимкам) можно выпустить без службы.
 
@@ -237,18 +241,11 @@ CREATE TABLE gap(t_from INTEGER NOT NULL, t_to INTEGER NOT NULL, reason TEXT NOT
 
 ### Хранение
 
-```sql
-CREATE TABLE program(id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
-  path TEXT NOT NULL, seen_active INTEGER NOT NULL DEFAULT 0) STRICT;
-CREATE TABLE usage_15m(t INTEGER NOT NULL, program INTEGER NOT NULL, run_ms INTEGER NOT NULL,
-  active_ms INTEGER NOT NULL, PRIMARY KEY(t, program)) STRICT, WITHOUT ROWID;
-CREATE TABLE coverage_15m(t INTEGER PRIMARY KEY, run_known_ms INTEGER NOT NULL,
-  focus_known_ms INTEGER NOT NULL, away_ms INTEGER NOT NULL) STRICT; -- away: сон и выключен
-```
+Готово: `UsageStore` в `Vahter.Storage`, таблицы `program`, `usage_15m`, `coverage_15m` и `usage_progress` в `Schema.cs`. Время лежит в единицах `TimeSpan` (100 нс), а не в миллисекундах: так суммы сходятся без округления.
 
 - `t` это номер четверти часа в UTC. Смещения всех часовых поясов кратны 15 минутам, поэтому границы дня всегда попадают на границу строки.
-- Пробел не хранится отдельно: это 15 минут минус `run_known_ms` (или `focus_known_ms`) минус `away_ms`.
-- Держать 90 дней: по расчёту около 23 МБ, в предел 256 МБ входит.
+- Пробел не хранится отдельно: это 15 минут минус `run_known` (или `focus_known`) минус `away`.
+- Хранится 90 дней: 30 МБ [П], в предел 256 МБ входит.
 - Часы перевели (стенные часы разошлись с `QueryInterruptTime` больше чем на 2 с): закрыть отрезок и начать новый.
 
 ### День и неделя

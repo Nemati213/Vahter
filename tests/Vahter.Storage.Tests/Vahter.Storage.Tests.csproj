@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Vahter.Storage\Vahter.Storage.csproj" />
+  </ItemGroup>
+
+  <!-- Общие помощники, чтобы не держать вторую копию -->
+  <ItemGroup>
+    <Compile Include="..\Vahter.Core.Tests\Journal\TempFolder.cs" Link="TempFolder.cs" />
+    <Compile Include="..\Vahter.Core.Tests\Monitoring\FakeTime.cs" Link="FakeTime.cs" />
+  </ItemGroup>
+
+</Project>

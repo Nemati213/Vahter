@@ -39,5 +39,6 @@ dotnet run --project src/Vahter.App
 | --- | --- |
 | `src/Vahter.Core` | модели и правила, без WPF и функций Windows |
 | `src/Vahter.Native` | работа с Windows |
+| `src/Vahter.Storage` | история на диске, SQLite |
 | `src/Vahter.App` | окно приложения |
 | `tests` | тесты и `Vahter.TestTarget`, подопытный процесс, над которым тесты ставят опыты |
