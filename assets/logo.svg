@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Vahter</title>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFD766"/><stop offset="1" stop-color="#FFB92B"/></linearGradient>
+    <linearGradient id="cap" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3163A5"/><stop offset="1" stop-color="#1F4070"/></linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#tile)"/>
+  <circle cx="21" cy="44" r="10.25" fill="#FFFFFF"/>
+  <circle cx="43" cy="44" r="10.25" fill="#FFFFFF"/>
+  <circle cx="24.75" cy="45" r="5.25" fill="#14263D"/>
+  <circle cx="46.75" cy="45" r="5.25" fill="#14263D"/>
+  <circle cx="26.5" cy="43" r="1.6" fill="#FFFFFF"/>
+  <circle cx="48.5" cy="43" r="1.6" fill="#FFFFFF"/>
+  <path d="M8 19C9 11 20 8 32 8C44 8 55 11 56 19C56 23 52 25 51 28H13C12 25 8 23 8 19Z" fill="url(#cap)"/>
+  <path d="M13 27H51L58 37.5C50 34 42 33 32 33C22 33 14 34 6 37.5Z" fill="#14263D"/>
+  <path d="M26.5 13.5L32 22L37.5 13.5" fill="none" stroke="#FFC83D" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

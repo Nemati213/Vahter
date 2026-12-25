@@ -233,6 +233,48 @@
                 <TextBlock Text="{Binding Text}" />
             </StackPanel>
         </DataTemplate>
+
+        <!-- То же, что assets/logo-small.svg. Вектор, чтобы значок не мылился при любом масштабе экрана -->
+        <DrawingImage x:Key="Logo">
+            <DrawingImage.Drawing>
+                <DrawingGroup>
+                    <GeometryDrawing Brush="#FFC83D">
+                        <GeometryDrawing.Geometry>
+                            <RectangleGeometry RadiusX="3.5" RadiusY="3.5" Rect="0,0,16,16" />
+                        </GeometryDrawing.Geometry>
+                    </GeometryDrawing>
+                    <GeometryDrawing Brush="White">
+                        <GeometryDrawing.Geometry>
+                            <GeometryGroup>
+                                <EllipseGeometry Center="4.75,11" RadiusX="2.9" RadiusY="2.9" />
+                                <EllipseGeometry Center="11.25,11" RadiusX="2.9" RadiusY="2.9" />
+                            </GeometryGroup>
+                        </GeometryDrawing.Geometry>
+                    </GeometryDrawing>
+                    <GeometryDrawing Brush="#14263D">
+                        <GeometryDrawing.Geometry>
+                            <GeometryGroup>
+                                <EllipseGeometry Center="5.75,11.5" RadiusX="1.5" RadiusY="1.5" />
+                                <EllipseGeometry Center="12.25,11.5" RadiusX="1.5" RadiusY="1.5" />
+                            </GeometryGroup>
+                        </GeometryDrawing.Geometry>
+                    </GeometryDrawing>
+                    <GeometryDrawing Brush="#2A5490"
+                                     Geometry="M2,4.5 C2,2 5,1 8,1 C11,1 14,2 14,4.5 C14,5.6 13,6 13,7 H3 C3,6 2,5.6 2,4.5 Z" />
+                    <GeometryDrawing Brush="#14263D"
+                                     Geometry="M3,7 H13 L15,9.2 C13,8.4 10.5,8.2 8,8.2 C5.5,8.2 3,8.4 1,9.2 Z" />
+                    <GeometryDrawing Geometry="M6.5,2.7 L8,5 L9.5,2.7">
+                        <GeometryDrawing.Pen>
+                            <Pen Brush="#FFC83D"
+                                 EndLineCap="Round"
+                                 LineJoin="Round"
+                                 StartLineCap="Round"
+                                 Thickness="1.4" />
+                        </GeometryDrawing.Pen>
+                    </GeometryDrawing>
+                </DrawingGroup>
+            </DrawingImage.Drawing>
+        </DrawingImage>
     </ui:FluentWindow.Resources>
 
     <Grid>
@@ -246,6 +288,9 @@
         </Grid.RowDefinitions>
 
         <ui:TitleBar Title="{x:Static res:Strings.AppName}" Grid.ColumnSpan="2">
+            <ui:TitleBar.Icon>
+                <ui:ImageIcon Source="{StaticResource Logo}" />
+            </ui:TitleBar.Icon>
             <ui:TitleBar.CenterContent>
                 <ui:TextBox x:Name="SearchBox"
                             Width="360"

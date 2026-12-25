@@ -4,6 +4,8 @@
     <OutputType>WinExe</OutputType>
     <UseWPF>true</UseWPF>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Окно и панель задач берут значок отсюда же. Исходники рисунка в assets -->
+    <ApplicationIcon>Vahter.ico</ApplicationIcon>
     <!-- Окну раз в секунду хватает простой сборки мусора: память здесь важнее скорости -->
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <TieredPGO>false</TieredPGO>
