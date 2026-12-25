@@ -1,5 +1,6 @@
 using System.Buffers;
 using Microsoft.Win32.SafeHandles;
+using Vahter.Core.Processes;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.System.Threading;
@@ -38,6 +39,22 @@ internal static unsafe class ImagePaths
         finally
         {
             ArrayPool<char>.Shared.Return(buffer);
+        }
+    }
+
+    /// <summary>
+    /// Путь, с которым процесс запущен. Нынешний может быть другим: обновление Windows переименовывает файл работающего процесса.
+    /// null, если процесса уже нет или у него нет файла.
+    /// </summary>
+    public static string? AtStart(ProcessKey key)
+    {
+        // Пока дескриптор открыт, PID не достанется другому процессу
+        var status = ProcessHandles.Open(key, 0, out var handle);
+        using (handle)
+        {
+            return status != OpenStatus.Gone && TryQueryByPid(key.Pid, out var nativeName)
+                ? ToLongPath(ToDosPath(nativeName))
+                : null;
         }
     }
 

@@ -85,6 +85,17 @@ public sealed class NtProcessSnapshotSourceTests : IDisposable
     }
 
     [Fact]
+    public void Exited_process_is_gone_even_while_its_handle_is_open()
+    {
+        using var target = TestTargetProcess.Start("--lifetime", "1");
+
+        // Подопытный держит свой дескриптор открытым до Dispose
+        Assert.True(target.WaitForExit(TimeSpan.FromSeconds(30)));
+
+        Assert.DoesNotContain(_source.Capture().Processes, p => p.Key == target.Key);
+    }
+
+    [Fact]
     public void Failed_growth_does_not_break_the_next_snapshot()
     {
         const uint TooSmall = 4096;
