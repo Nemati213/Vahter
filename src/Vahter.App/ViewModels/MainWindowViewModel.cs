@@ -22,11 +22,12 @@ public sealed record ScreenFrame(
     IReadOnlyList<RowData>? Processes,
     IReadOnlyList<ProgramData>? Programs);
 
-public sealed record PriorityChoice(string Text, IRelayCommand Select);
-
 public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 {
     private const long HoldMilliseconds = 3000;
+
+    // Кадры приходят раз в секунду или в пять, поэтому между чистками всегда меньше минуты
+    private static readonly TimeSpan PruneInterval = TimeSpan.FromSeconds(30);
 
     private static readonly TimeSpan ActiveInterval = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan HiddenInterval = TimeSpan.FromSeconds(5);
@@ -36,6 +37,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private readonly ISuspendedProcessStore _suspended;
     private readonly ProcessActions _actions;
     private readonly IUiThread _ui;
+    private readonly TimeProvider _time;
     private readonly ProcessTreeLayout _layout;
     private readonly FramePump<ScreenFrame> _pump;
     private readonly MergedRows<ProcessKey, RowData, ProcessRow> _processes;
@@ -48,6 +50,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private volatile bool _isActive = true;
     private volatile bool _programsShown;
     private long _holdUntil;
+
+    // Только для потока, который приносит кадры
+    private long? _prunedAt;
 
     private ProcessTree _tree = ProcessTree.Empty;
     private SortOrder _programSort = new(SortColumn.Resident, Descending: true);
@@ -64,14 +69,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         ProcessActions actions,
         IIconLoader icons,
         Notice notice,
-        IUiThread ui)
+        IUiThread ui,
+        TimeProvider time)
     {
         _monitor = monitor;
         _describer = describer;
         _suspended = suspended;
         _actions = actions;
         _ui = ui;
+        _time = time;
         Notice = notice;
+        Memory = new MemoryViewModel(time);
         _layout = new ProcessTreeLayout(key => _describer.Describe(key).ImagePath, key => _frozen.Contains(key));
         _processes = new(data => data.Key, key => new ProcessRow(key, icons));
         _programs = new(data => data.Program.Id, id => new ProgramRow(id, icons));
@@ -99,7 +107,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public ObservableCollection<ProgramRow> Programs => _programs.Rows;
 
-    public MemoryViewModel Memory { get; } = new();
+    public MemoryViewModel Memory { get; }
 
     public Notice Notice { get; }
 
@@ -126,7 +134,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public partial string EmptyText { get; private set; } = Strings.FirstFramePending;
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(KillCommand), nameof(KillTreeCommand), nameof(ToggleFreezeCommand))]
+    [NotifyCanExecuteChangedFor(nameof(KillCommand), nameof(KillTreeCommand), nameof(ToggleFreezeCommand), nameof(ChooseCoresCommand))]
     [NotifyPropertyChangedFor(nameof(HasSelection))]
     public partial ProcessRow? Selected { get; set; }
 
@@ -205,6 +213,23 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>Меню открылось: отметить приоритет, который у процесса сейчас.</summary>
+    public async Task MarkPriorityAsync()
+    {
+        foreach (var choice in Priorities)
+            choice.IsCurrent = false;
+        if (Selected is not { } row)
+            return;
+
+        var current = await _actions.GetPriorityAsync(row.Key);
+
+        // Пока читали, могли выбрать другой процесс
+        if (Selected?.Key != row.Key)
+            return;
+        foreach (var choice in Priorities)
+            choice.IsCurrent = choice.Priority == current;
+    }
+
     public void Dispose()
     {
         _monitor.FrameReady -= OnFrameReady;
@@ -229,6 +254,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         { IsFrozen: true } row => _actions.ResumeAsync(row.Key, row.ImageName),
         var row => _actions.SuspendAsync(row.Key, row.ImageName),
     };
+
+    [RelayCommand(CanExecute = nameof(HasProcess))]
+    private Task ChooseCoresAsync() =>
+        Selected is { } row ? _actions.ChooseCoresAsync(row.Key, row.ImageName) : Task.CompletedTask;
 
     [RelayCommand(CanExecute = nameof(HasProgram))]
     private void ShowInTree()
@@ -270,7 +299,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     private bool HasTarget() => HasProcess() || HasProgram();
 
-    private PriorityChoice Choice(string text, ProcessPriority priority) => new(text, new AsyncRelayCommand(() =>
+    private PriorityChoice Choice(string text, ProcessPriority priority) => new(priority, text, new AsyncRelayCommand(() =>
         Selected is { } row ? _actions.SetPriorityAsync(row.Key, row.ImageName, priority) : Task.CompletedTask));
 
     partial void OnPageIndexChanged(int value)
@@ -279,6 +308,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         KillCommand.NotifyCanExecuteChanged();
         KillTreeCommand.NotifyCanExecuteChanged();
         ToggleFreezeCommand.NotifyCanExecuteChanged();
+        ChooseCoresCommand.NotifyCanExecuteChanged();
         ShowInTreeCommand.NotifyCanExecuteChanged();
         _pump.Request();
     }
@@ -311,9 +341,20 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     private void OnFrameReady(MonitorFrame frame)
     {
+        PruneSuspended(frame);
         _frame = frame;
         if (_isActive)
             _pump.Request();
+    }
+
+    /// <summary>Убирает из списка замороженных тех, кто уже закрылся. Работает и при свёрнутом окне.</summary>
+    private void PruneSuspended(MonitorFrame frame)
+    {
+        if (_prunedAt is { } last && _time.GetElapsedTime(last) < PruneInterval)
+            return;
+
+        _prunedAt = _time.GetTimestamp();
+        _suspended.Prune(new ProcessSnapshot(frame.CapturedAtUtc, _prunedAt.Value, [.. frame.Tree.All.Select(node => node.Sample)]));
     }
 
     private void OnCaptureFailed(Exception error) => OnCaptureFailed();
@@ -343,7 +384,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             SortColumn.Resident => program => program.Total.WorkingSetBytes,
             SortColumn.Committed => program => program.Total.PrivateBytes,
             SortColumn.Count => program => program.ProcessCount,
-            _ => program => program.Id,
+            _ => program => program.ImageName,
         };
         var ordered = sort.Descending ? programs.OrderByDescending(by) : programs.OrderBy(by);
         return [.. ordered.ThenBy(program => program.Id, StringComparer.Ordinal)

@@ -9,28 +9,35 @@ public enum PressureLevel
     Critical,
 }
 
-[Flags]
 public enum MemoryShortage
 {
-    None = 0,
+    None,
 
     /// <summary>Мало свободной оперативки: компьютер тормозит.</summary>
-    Physical = 1,
+    Physical,
 
     /// <summary>Подходит предел выделения: программы начнут падать.</summary>
-    Commit = 2,
+    Commit,
 }
 
-/// <param name="Level">Самый тяжёлый из двух уровней.</param>
-/// <param name="Shortage">Чего именно не хватает.</param>
-/// <param name="Culprits">Программы, которые занимают больше всех, по убыванию.</param>
-public sealed record MemoryPressure(PressureLevel Level, MemoryShortage Shortage, IReadOnlyList<MemoryCulprit> Culprits)
+/// <param name="Physical">Уровень по свободной оперативке.</param>
+/// <param name="Commit">Уровень по пределу выделения.</param>
+/// <param name="Culprits">Программы, которые больше всех занимают то, чего не хватает (<see cref="Main"/>), по убыванию.</param>
+public sealed record MemoryPressure(PressureLevel Physical, PressureLevel Commit, IReadOnlyList<MemoryCulprit> Culprits)
 {
-    public static readonly MemoryPressure None = new(PressureLevel.Normal, MemoryShortage.None, []);
+    public static readonly MemoryPressure None = new(PressureLevel.Normal, PressureLevel.Normal, []);
+
+    /// <summary>Самый тяжёлый из двух уровней.</summary>
+    public PressureLevel Level => Physical > Commit ? Physical : Commit;
+
+    /// <summary>Чего не хватает сильнее. При равных уровнях это предел выделения: от него программы падают, а не тормозят.</summary>
+    public MemoryShortage Main => Level == PressureLevel.Normal ? MemoryShortage.None
+        : Physical > Commit ? MemoryShortage.Physical
+        : MemoryShortage.Commit;
 }
 
 /// <param name="Program">Программа.</param>
-/// <param name="Bytes">Выделенная память, если подходит предел выделения, иначе память в оперативке.</param>
+/// <param name="Bytes">Выделенная память, если сильнее не хватает предела выделения, иначе память в оперативке.</param>
 public sealed record MemoryCulprit(ProgramSummary Program, long Bytes);
 
 /// <summary>Помнит прошлый уровень, чтобы предупреждение не мигало на границе.</summary>

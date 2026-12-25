@@ -1,4 +1,7 @@
+using System.ComponentModel;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -15,12 +18,14 @@ public partial class MainWindow : FluentWindow
 
     private readonly MainWindowViewModel _model;
     private readonly IconLoader _icons;
+    private readonly ExitGuard _exit;
     private bool _wasListFocused;
 
-    public MainWindow(MainWindowViewModel viewModel, ContentDialogs dialogs, IconLoader icons)
+    public MainWindow(MainWindowViewModel viewModel, ContentDialogs dialogs, IconLoader icons, ExitGuard exit)
     {
         _model = viewModel;
         _icons = icons;
+        _exit = exit;
         DataContext = viewModel;
         InitializeComponent();
 
@@ -29,10 +34,30 @@ public partial class MainWindow : FluentWindow
         viewModel.RevealRequested += row => ActiveList.ScrollIntoView(row);
         StateChanged += (_, _) => viewModel.SetActive(WindowState != WindowState.Minimized);
         Loaded += (_, _) => viewModel.Start();
+        Application.Current.SessionEnding += (_, _) => _exit.AllowExit();
+        foreach (var notice in new[] { viewModel.Memory.Warning, viewModel.Leftovers, viewModel.Notice })
+            notice.Announced += Announce;
 
         // Обе страницы начинают с одного порядка
         MarkSort(ProcessList);
         MarkSort(ProgramList);
+    }
+
+    /// <summary>Показать окно поверх остальных: «Вахтера» попробовали запустить ещё раз.</summary>
+    public void BringToFront()
+    {
+        Restore();
+
+        // Без этого Windows может только подмигнуть кнопкой на панели задач
+        Topmost = true;
+        Topmost = false;
+        Activate();
+    }
+
+    private void Restore()
+    {
+        if (WindowState == WindowState.Minimized)
+            SystemCommands.RestoreWindow(this);
     }
 
     private System.Windows.Controls.ListView ActiveList => _model.IsProgramsPage ? ProgramList : ProcessList;
@@ -40,8 +65,31 @@ public partial class MainWindow : FluentWindow
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
-        _icons.PixelSize = (int)Math.Round(IconSize * VisualTreeHelper.GetDpi(this).DpiScaleX);
+        SetIconSize(VisualTreeHelper.GetDpi(this));
         SystemTheme.Follow(this);
+    }
+
+    protected override async void OnClosing(CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        if (e.Cancel || _exit.CanExitNow)
+            return;
+
+        e.Cancel = true;
+
+        // Свёрнутое окно закрывают с панели задач, и вопрос остался бы невидимым
+        Restore();
+
+        // Не сразу: ответ мог прийти, пока окно ещё внутри прошлого закрытия, и второе Close уронило бы приложение
+        if (await _exit.AskAsync())
+            _ = Dispatcher.BeginInvoke(Close);
+    }
+
+    /// <summary>Окно переехало на экран с другим масштабом: прежние значки были бы мутными.</summary>
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+    {
+        base.OnDpiChanged(oldDpi, newDpi);
+        SetIconSize(newDpi);
     }
 
     protected override void OnPreviewKeyDown(KeyEventArgs e)
@@ -55,6 +103,12 @@ public partial class MainWindow : FluentWindow
 
         base.OnPreviewKeyDown(e);
     }
+
+    /// <summary>У InfoBar нет своего голоса, поэтому за него говорит окно. Диктора нет, значит нет и peer.</summary>
+    private void Announce(string message) => UIElementAutomationPeer.FromElement(this)?.RaiseNotificationEvent(
+        AutomationNotificationKind.Other, AutomationNotificationProcessing.All, message, nameof(Notice));
+
+    private void SetIconSize(DpiScale dpi) => _icons.PixelSize = (int)Math.Round(IconSize * dpi.DpiScaleX);
 
     /// <summary>Перестановка строки пересоздаёт её элемент, и клавиатурный фокус пропадает.</summary>
     private void KeepFocus(bool isStarting)
@@ -102,6 +156,12 @@ public partial class MainWindow : FluentWindow
     private void OnListMouseMove(object sender, MouseEventArgs e) => _model.HoldOrder();
 
     private void OnMenuOpened(object sender, RoutedEventArgs e) => _model.HoldOrder();
+
+    private void OnProcessMenuOpened(object sender, RoutedEventArgs e)
+    {
+        _model.HoldOrder();
+        _ = _model.MarkPriorityAsync();
+    }
 
     private void OnListKeyDown(object sender, KeyEventArgs e)
     {

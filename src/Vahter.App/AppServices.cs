@@ -21,6 +21,7 @@ internal static class AppServices
         services.AddSingleton<IDialogs>(provider => provider.GetRequiredService<ContentDialogs>());
         services.AddSingleton<Notice>();
         services.AddSingleton<ProcessActions>();
+        services.AddSingleton<ExitGuard>();
         services.AddSingleton<MainWindowViewModel>();
         services.AddSingleton<MainWindow>();
 

@@ -1,4 +1,5 @@
 using Vahter.Core.Programs;
+using Vahter.Core.Protection;
 
 namespace Vahter.Core.Memory;
 
@@ -6,18 +7,23 @@ public sealed class MemoryPressureEvaluator : IMemoryPressureEvaluator
 {
     private const int MaxCulprits = 5;
 
+    private readonly TimeProvider _time;
     private readonly MemoryPressureThresholds _thresholds;
     private PressureLevel _physical;
     private PressureLevel _commit;
+    private PressureLevel _shownCommit;
+    private long _commitShortSince;
 
     public MemoryPressureEvaluator()
-        : this(new MemoryPressureThresholds())
+        : this(TimeProvider.System, new MemoryPressureThresholds())
     {
     }
 
-    public MemoryPressureEvaluator(MemoryPressureThresholds thresholds)
+    public MemoryPressureEvaluator(TimeProvider time, MemoryPressureThresholds thresholds)
     {
+        ArgumentNullException.ThrowIfNull(time);
         ArgumentNullException.ThrowIfNull(thresholds);
+        _time = time;
         _thresholds = thresholds;
     }
 
@@ -25,50 +31,54 @@ public sealed class MemoryPressureEvaluator : IMemoryPressureEvaluator
     {
         ArgumentNullException.ThrowIfNull(programs);
 
-        _physical = Next(_physical, status.AvailablePhysical, status.TotalPhysical);
-        _commit = Next(_commit, status.CommitAvailable, status.CommitLimit);
+        _physical = Next(_physical, status.AvailablePhysical, status.TotalPhysical, _thresholds.Physical);
+        var previous = _commit;
+        _commit = Next(previous, status.CommitAvailable, status.CommitLimit, _thresholds.Commit);
+        if (previous == PressureLevel.Normal)
+            _commitShortSince = _time.GetTimestamp();
 
-        var shortage = MemoryShortage.None;
-        if (_physical != PressureLevel.Normal)
-            shortage |= MemoryShortage.Physical;
-        if (_commit != PressureLevel.Normal)
-            shortage |= MemoryShortage.Commit;
+        // Уже показанное не прячем: ждать надо только перед первым показом
+        if (_commit != PressureLevel.Low
+            || _shownCommit != PressureLevel.Normal
+            || _time.GetElapsedTime(_commitShortSince) >= _thresholds.CommitLowDelay)
+        {
+            _shownCommit = _commit;
+        }
 
-        if (shortage == MemoryShortage.None)
-            return MemoryPressure.None;
+        var pressure = new MemoryPressure(_physical, _shownCommit, []);
+        return pressure.Main == MemoryShortage.None
+            ? MemoryPressure.None
+            : pressure with { Culprits = FindCulprits(programs, pressure.Main) };
+    }
 
-        var byCommit = shortage.HasFlag(MemoryShortage.Commit);
-        MemoryCulprit[] culprits = [.. programs
-            .Select(p => new MemoryCulprit(p, byCommit ? p.Total.PrivateBytes : p.Total.WorkingSetBytes))
+    private static MemoryCulprit[] FindCulprits(IReadOnlyList<ProgramSummary> programs, MemoryShortage shortage) =>
+        [.. programs
+            .Where(p => !IsKernel(p.ImageName))
+            .Select(p => new MemoryCulprit(p, shortage == MemoryShortage.Commit ? p.Total.PrivateBytes : p.Total.WorkingSetBytes))
             .Where(c => c.Bytes > 0)
             .OrderByDescending(c => c.Bytes)
             .ThenBy(c => c.Program.Id, StringComparer.Ordinal)
             .Take(MaxCulprits)];
 
-        var level = _physical > _commit ? _physical : _commit;
-        return new MemoryPressure(level, shortage, culprits);
-    }
+    /// <summary>Memory Compression, Registry, Secure System: это части ядра, и закрыть их нельзя.</summary>
+    private static bool IsKernel(string imageName) => SystemProcesses.Find(imageName) is { Role: SystemRole.Kernel };
 
-    private PressureLevel Next(PressureLevel previous, long available, long total)
+    private PressureLevel Next(PressureLevel previous, long available, long total, MemoryLimits limits)
     {
         // Без размера судить не о чем
         if (total <= 0)
             return PressureLevel.Normal;
 
-        var free = Math.Clamp(available, 0, total) * 100.0 / total;
-        var margin = _thresholds.HysteresisPercent;
+        var free = Math.Clamp(available, 0, total);
+        var low = limits.Low.For(total);
+        var critical = limits.Critical.For(total);
+        var margin = low * _thresholds.Hysteresis;
 
-        if (free < _thresholds.CriticalPercent
-            || (previous == PressureLevel.Critical && free < _thresholds.CriticalPercent + margin))
-        {
+        if (free < critical || (previous == PressureLevel.Critical && free < critical + margin))
             return PressureLevel.Critical;
-        }
 
-        if (free < _thresholds.LowPercent
-            || (previous != PressureLevel.Normal && free < _thresholds.LowPercent + margin))
-        {
+        if (free < low || (previous != PressureLevel.Normal && free < low + margin))
             return PressureLevel.Low;
-        }
 
         return PressureLevel.Normal;
     }

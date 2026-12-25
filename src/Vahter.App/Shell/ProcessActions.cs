@@ -1,4 +1,5 @@
 using Vahter.App.Resources;
+using Vahter.App.ViewModels;
 using Vahter.Core.Actions;
 using Vahter.Core.Monitoring;
 using Vahter.Core.Processes;
@@ -10,6 +11,8 @@ namespace Vahter.App.Shell;
 /// <summary>Действия по команде человека: вопрос, само действие в фоне, ответ понятным текстом.</summary>
 public sealed class ProcessActions(
     IProcessController controller,
+    IProcessAccess access,
+    IProcessDescriber describer,
     IProcessMonitor monitor,
     IDialogs dialogs,
     Notice notice,
@@ -18,10 +21,10 @@ public sealed class ProcessActions(
     public async Task KillAsync(ProcessKey key, string name)
     {
         var question = new Question(
-            Format.Text(Strings.KillTitle, name, key.Pid), Strings.KillMessage, Strings.Kill, IsDangerous: false);
+            Format.Text(Strings.KillTitle, name, key.Pid), Strings.KillMessage, Strings.Kill, IsDangerous: false, await FindPathAsync(key));
         if (await dialogs.ConfirmAsync(question))
         {
-            await RunAsync(name, Strings.KillDone, Strings.KillFailed,
+            await RunAsync(key, name, Strings.KillDone, Strings.KillFailed,
                 confirmed => controller.Kill(key, ActionInitiator.User, confirmed));
         }
     }
@@ -29,70 +32,128 @@ public sealed class ProcessActions(
     public async Task SuspendAsync(ProcessKey key, string name)
     {
         var question = new Question(
-            Format.Text(Strings.SuspendTitle, name), Strings.SuspendMessage, Strings.Suspend, IsDangerous: false);
+            Format.Text(Strings.SuspendTitle, name), Strings.SuspendMessage, Strings.Suspend, IsDangerous: false, await FindPathAsync(key));
         if (await dialogs.ConfirmAsync(question))
         {
-            await RunAsync(name, Strings.SuspendDone, Strings.SuspendFailed,
+            await RunAsync(key, name, Strings.SuspendDone, Strings.SuspendFailed,
                 confirmed => controller.Suspend(key, ActionInitiator.User, confirmed));
         }
     }
 
     public Task ResumeAsync(ProcessKey key, string name) =>
-        RunAsync(name, Strings.ResumeDone, Strings.ResumeFailed, _ => controller.Resume(key, ActionInitiator.User));
+        RunAsync(key, name, Strings.ResumeDone, Strings.ResumeFailed, _ => controller.Resume(key, ActionInitiator.User));
+
+    /// <returns>null, если узнать нельзя.</returns>
+    public Task<ProcessPriority?> GetPriorityAsync(ProcessKey key) => Task.Run(() =>
+    {
+        using var process = access.OpenVerified(key, ProcessRights.None);
+        return process?.GetPriority();
+    });
 
     public Task SetPriorityAsync(ProcessKey key, string name, ProcessPriority priority) =>
-        RunAsync(name, Strings.PriorityDone, Strings.PriorityFailed,
+        RunAsync(key, name, Strings.PriorityDone, Strings.PriorityFailed,
             confirmed => controller.SetPriority(key, priority, ActionInitiator.User, confirmed));
+
+    /// <summary>Показывает, на каких ядрах процесс работает сейчас, и меняет их, если человек согласился.</summary>
+    public async Task ChooseCoresAsync(ProcessKey key, string name)
+    {
+        var (isAlive, affinity) = await Task.Run(() =>
+        {
+            // Без права на изменение: чтобы посмотреть, оно не нужно
+            using var process = access.OpenVerified(key, ProcessRights.None);
+            return (process is not null, process?.GetAffinity());
+        });
+        if (affinity is not { SystemMask: not 0 } current)
+        {
+            notice.Show(isAlive ? InfoBarSeverity.Warning : InfoBarSeverity.Informational,
+                Format.Text(isAlive ? Strings.CoresUnknown : Strings.AlreadyExited, name));
+            return;
+        }
+
+        var cores = new CoresViewModel(name, current);
+        if (await dialogs.ChooseCoresAsync(cores) && cores.CanApply)
+        {
+            var mask = cores.Mask;
+            await RunAsync(key, name, Strings.CoresDone, Strings.CoresFailed,
+                confirmed => controller.SetAffinity(key, mask, ActionInitiator.User, confirmed));
+        }
+    }
 
     /// <summary>Сначала показывает, что закроется и что будет пропущено, и только потом закрывает.</summary>
     public async Task KillTreeAsync(IReadOnlyList<ProcessKey> roots, string name)
     {
-        var plans = await Task.Run(() => roots.Select(controller.PlanKillTree).ToList());
-        if (plans.TrueForAll(plan => plan.RootVerdict.Kind == VerdictKind.Refused))
+        var (plans, items) = await Task.Run(() =>
+        {
+            var found = roots.Select(controller.PlanKillTree).ToList();
+
+            // План перечисляет только потомков, корень в нём отдельно.
+            // У программы несколько корней, и один может лежать внутри дерева другого
+            var all = found.SelectMany(plan => plan.Items
+                    .Select(item => (Item: item, WillClose: item.Verdict.Allowed))
+                    .Prepend((Item: new TreePlanItem(plan.Root, name, plan.RootVerdict), WillClose: CanClose(plan))))
+                .DistinctBy(entry => entry.Item.Key)
+                .Select(entry => (entry.WillClose, Detail: Describe(entry.Item, entry.WillClose)))
+                .ToList();
+            return (found, all);
+        });
+
+        if (!plans.Exists(CanClose))
         {
             Refuse(name, plans[0].RootVerdict.Reason);
             return;
         }
 
-        plans.RemoveAll(plan => plan.RootVerdict.Kind == VerdictKind.Refused);
-        var items = plans.SelectMany(plan => plan.Items.Select(item => (item, WillClose: WillClose(plan, item)))).ToList();
-        var closing = items.Count(entry => entry.WillClose);
-        if (closing == 0)
-        {
-            notice.Show(InfoBarSeverity.Warning, Strings.KillTreeNothing);
-            return;
-        }
-
+        plans.RemoveAll(plan => !CanClose(plan));
+        var closing = items.Count(item => item.WillClose);
         var message = Format.Text(Strings.KillTreeMessage, Format.Processes(closing));
         if (closing < items.Count)
             message += " " + Format.Text(Strings.KillTreeSkipped, Format.Processes(items.Count - closing));
-        foreach (var plan in plans.Where(plan => plan.RootVerdict.Kind == VerdictKind.NeedsConfirmation))
-            message += Environment.NewLine + reasonText(plan.RootVerdict.Reason);
+        foreach (var reason in plans.Where(NeedsConfirmation).Select(plan => plan.RootVerdict.Reason).Distinct())
+            message += Environment.NewLine + reasonText(reason);
 
         // Пропущенные сверху: ради них список и показан
-        var details = items.OrderBy(entry => entry.WillClose).Select(entry => entry.WillClose
-            ? Format.Text(Strings.KillTreeItem, entry.item.ImageName, entry.item.Key.Pid)
-            : Format.Text(Strings.KillTreeItemSkipped, entry.item.ImageName, entry.item.Key.Pid, reasonText(entry.item.Verdict.Reason)));
         var question = new Question(
             Format.Text(Strings.KillTreeTitle, name),
             message,
             Format.Text(Strings.KillTreeButton, Format.Processes(closing)),
             IsDangerous: true,
-            [.. details]);
+            Details: [.. items.OrderBy(item => item.WillClose).Select(item => item.Detail)]);
         if (!await dialogs.ConfirmAsync(question))
             return;
 
-        var results = await Task.Run(() => plans.Select(plan => controller.KillTree(plan.Root, ActionInitiator.User)).ToList());
+        var results = await Task.Run(() => plans
+            .Select(plan => (plan.Root, Result: controller.KillTree(plan.Root, ActionInitiator.User, NeedsConfirmation(plan))))
+            .SelectMany(tree => tree.Result.Items.Prepend(new TreeResultItem(tree.Root, name, tree.Result.Root)))
+            .DistinctBy(item => item.Key)
+            .ToList());
         monitor.RequestRefresh();
-        ReportTree(results.SelectMany(result => result.Items).ToList());
+        ReportTree(name, results);
     }
 
-    private static bool WillClose(TreePlan plan, TreePlanItem item) =>
-        item.Verdict.Allowed || (item.Key == plan.Root && item.Verdict.Kind == VerdictKind.NeedsConfirmation);
+    private static bool CanClose(TreePlan plan) => plan.RootVerdict.Kind != VerdictKind.Refused;
 
-    private void ReportTree(List<TreeResultItem> items)
+    private static bool NeedsConfirmation(TreePlan plan) => plan.RootVerdict.Kind == VerdictKind.NeedsConfirmation;
+
+    private QuestionDetail Describe(TreePlanItem item, bool willClose)
+    {
+        var text = willClose
+            ? Format.Text(Strings.KillTreeItem, item.ImageName, item.Key.Pid)
+            : Format.Text(Strings.KillTreeItemSkipped, item.ImageName, item.Key.Pid, reasonText(item.Verdict.Reason));
+        return new QuestionDetail(text, new PathLine(describer.Describe(item.Key).ImagePath));
+    }
+
+    private Task<PathLine> FindPathAsync(ProcessKey key) => Task.Run(() => new PathLine(describer.Describe(key).ImagePath));
+
+    private void ReportTree(string name, List<TreeResultItem> items)
     {
         var closed = items.Count(item => item.Result.Outcome is ActionOutcome.Done or ActionOutcome.AlreadyExited);
+        if (closed == 0)
+        {
+            // Не закрылся корень, значит не тронут никто: важно не число, а почему
+            Report(name, items[0].Result, Strings.KillDone, Strings.KillFailed);
+            return;
+        }
+
         var left = items.Where(item => item.Result.Outcome is not (ActionOutcome.Done or ActionOutcome.AlreadyExited))
             .Select(item => item.ImageName).Distinct().ToList();
         if (left.Count == 0)
@@ -101,19 +162,28 @@ public sealed class ProcessActions(
             notice.Show(InfoBarSeverity.Warning, Format.Text(Strings.KillTreePartly, Format.Processes(closed), string.Join(", ", left)));
     }
 
-    private async Task RunAsync(string name, string done, string failed, Func<bool, ActionResult> action)
+    private async Task RunAsync(ProcessKey key, string name, string done, string failed, Func<bool, ActionResult> action)
     {
         var result = await Task.Run(() => action(false));
         if (result.Outcome == ActionOutcome.NeedsConfirmation)
         {
             var question = new Question(
-                Format.Text(Strings.ConfirmTitle, name), reasonText(result.Reason), Strings.ConfirmAnyway, IsDangerous: true);
+                Format.Text(Strings.ConfirmTitle, name),
+                reasonText(result.Reason),
+                Strings.ConfirmAnyway,
+                IsDangerous: true,
+                await FindPathAsync(key));
             if (!await dialogs.ConfirmAsync(question))
                 return;
             result = await Task.Run(() => action(true));
         }
 
         monitor.RequestRefresh();
+        Report(name, result, done, failed);
+    }
+
+    private void Report(string name, ActionResult result, string done, string failed)
+    {
         switch (result.Outcome)
         {
             case ActionOutcome.Done:

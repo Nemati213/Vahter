@@ -3,6 +3,7 @@ using System.Windows.Media;
 using Microsoft.Extensions.DependencyInjection;
 using Vahter.App.Lists;
 using Vahter.App.Shell;
+using Vahter.App.ViewModels;
 using Vahter.Core.Actions;
 using Vahter.Core.Monitoring;
 using Vahter.Core.Processes;
@@ -74,6 +75,28 @@ internal sealed class FakeDialogs(bool answer) : IDialogs
 {
     public List<Question> Asked { get; } = [];
 
+    public List<string> ExitMessages { get; } = [];
+
+    /// <summary>Что человек сделает с флажками, прежде чем ответить.</summary>
+    public Action<CoresViewModel> OnCores { get; set; } = _ => { };
+
+    public CoresViewModel? Cores { get; private set; }
+
+    public Task<ExitAnswer> OnExit { get; set; } = Task.FromResult(ExitAnswer.Cancel);
+
+    public Task<bool> ChooseCoresAsync(CoresViewModel cores)
+    {
+        Cores = cores;
+        OnCores(cores);
+        return Task.FromResult(answer);
+    }
+
+    public Task<ExitAnswer> AskBeforeExitAsync(string message)
+    {
+        ExitMessages.Add(message);
+        return OnExit;
+    }
+
     public Task<bool> ConfirmAsync(Question question)
     {
         Asked.Add(question);
@@ -81,8 +104,48 @@ internal sealed class FakeDialogs(bool answer) : IDialogs
     }
 }
 
+internal sealed class ManualTime : TimeProvider
+{
+    private long _now;
+
+    public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+    public override long GetTimestamp() => _now;
+
+    public void Advance(double seconds) => _now += TimeSpan.FromSeconds(seconds).Ticks;
+}
+
+/// <summary>Открытый процесс, у которого можно только спрашивать: менять его должен контроллер.</summary>
+internal sealed class FakeProcess(ProcessKey key) : IVerifiedProcess
+{
+    public ProcessKey Key { get; } = key;
+
+    public AffinityInfo? Affinity { get; init; }
+
+    public ProcessPriority? Priority { get; init; }
+
+    public ActionResult Terminate() => throw new NotSupportedException();
+
+    public ActionResult Suspend() => throw new NotSupportedException();
+
+    public ActionResult Resume() => throw new NotSupportedException();
+
+    public ActionResult SetPriority(ProcessPriority priority) => throw new NotSupportedException();
+
+    public ActionResult SetAffinity(ulong mask) => throw new NotSupportedException();
+
+    public ProcessPriority? GetPriority() => Priority;
+
+    public AffinityInfo? GetAffinity() => Affinity;
+
+    public void Dispose()
+    {
+    }
+}
+
 /// <summary>Все интерфейсы Core сразу: ничего не делает, только запоминает вызовы.</summary>
-internal sealed class FakePlatform : IProcessMonitor, IProcessController, IProcessDescriber, ISuspendedProcessStore
+internal sealed class FakePlatform
+    : IProcessMonitor, IProcessController, IProcessDescriber, ISuspendedProcessStore, IProcessAccess
 {
     public event Action<MonitorFrame>? FrameReady;
 
@@ -102,6 +165,22 @@ internal sealed class FakePlatform : IProcessMonitor, IProcessController, IProce
 
     public TreePlan? Plan { get; set; }
 
+    /// <summary>Чем кончилось закрытие корня дерева.</summary>
+    public ActionResult RootAnswer { get; set; } = ActionResult.Done;
+
+    /// <summary>Живые процессы. Кого здесь нет, тот завершился.</summary>
+    public Dictionary<ProcessKey, FakeProcess> Alive { get; } = [];
+
+    public List<SuspendedProcess> Frozen { get; } = [];
+
+    public Dictionary<ProcessKey, ActionResult> ResumeAnswers { get; } = [];
+
+    public ProcessRights AskedRights { get; private set; }
+
+    public int OpenThread { get; private set; }
+
+    public Dictionary<ProcessKey, string> Paths { get; } = [];
+
     public MonitorFrame? LastFrame { get; private set; }
 
     public void Register(IServiceCollection services)
@@ -110,6 +189,8 @@ internal sealed class FakePlatform : IProcessMonitor, IProcessController, IProce
         services.AddSingleton<IProcessController>(this);
         services.AddSingleton<IProcessDescriber>(this);
         services.AddSingleton<ISuspendedProcessStore>(this);
+        services.AddSingleton<IProcessAccess>(this);
+        services.AddSingleton(TimeProvider.System);
         services.AddSingleton<Func<RefusalReason, string>>(_ => reason => $"<{reason}>");
     }
 
@@ -142,26 +223,60 @@ internal sealed class FakePlatform : IProcessMonitor, IProcessController, IProce
 
     public TreeResult KillTree(ProcessKey root, ActionInitiator by, bool confirmed = false)
     {
-        Calls.Add($"killtree {root.Pid}");
-        return new TreeResult(Answer, [.. Plan!.Items.Select(item => new TreeResultItem(
+        Calls.Add($"killtree {root.Pid} {confirmed}");
+        return new TreeResult(RootAnswer, [.. Plan!.Items.Select(item => new TreeResultItem(
             item.Key, item.ImageName, item.Verdict.Allowed ? ActionResult.Done : ActionResult.Refused(item.Verdict.Reason)))]);
     }
 
     public ActionResult Suspend(ProcessKey key, ActionInitiator by, bool confirmed = false) => Answer;
 
-    public ActionResult Resume(ProcessKey key, ActionInitiator by) => Answer;
+    public ActionResult Resume(ProcessKey key, ActionInitiator by)
+    {
+        CallThread = Environment.CurrentManagedThreadId;
+        Calls.Add($"resume {key.Pid}");
+        var result = ResumeAnswers.GetValueOrDefault(key, ActionResult.Done);
+        if (result.Outcome is ActionOutcome.Done or ActionOutcome.AlreadyExited)
+            Remove(key);
+        return result;
+    }
 
     public ActionResult SetPriority(ProcessKey key, ProcessPriority priority, ActionInitiator by, bool confirmed = false) => Answer;
 
-    public ActionResult SetAffinity(ProcessKey key, ulong mask, ActionInitiator by, bool confirmed = false) => Answer;
+    public ActionResult SetAffinity(ProcessKey key, ulong mask, ActionInitiator by, bool confirmed = false)
+    {
+        CallThread = Environment.CurrentManagedThreadId;
+        Calls.Add($"cores {key.Pid} {mask:X} {confirmed}");
+        return confirmed ? ConfirmedAnswer : Answer;
+    }
 
-    public ProcessDescription Describe(ProcessKey key) => ProcessDescription.Unknown;
+    public IVerifiedProcess? OpenVerified(ProcessKey key, ProcessRights rights)
+    {
+        OpenThread = Environment.CurrentManagedThreadId;
+        AskedRights |= rights;
+        return Alive.GetValueOrDefault(key);
+    }
+
+    public ProcessDescription Describe(ProcessKey key) => new() { ImagePath = Paths.GetValueOrDefault(key) };
 
     public void Forget(IReadOnlyCollection<ProcessKey> exited)
     {
     }
 
-    public IReadOnlyList<SuspendedProcess> GetAll() => [];
+    public IReadOnlyList<SuspendedProcess> GetAll()
+    {
+        lock (Frozen)
+            return [.. Frozen];
+    }
+
+    /// <summary>Как будто «Вахтер» заморозил эти процессы и они ещё живы.</summary>
+    public void Freeze(params (int Pid, string Name)[] processes)
+    {
+        foreach (var (pid, name) in processes)
+        {
+            Frozen.Add(new SuspendedProcess(Tree.Key(pid), name, 1, DateTime.UnixEpoch));
+            Alive[Tree.Key(pid)] = new FakeProcess(Tree.Key(pid));
+        }
+    }
 
     public SuspendedProcess? Find(ProcessKey key) => null;
 
@@ -169,9 +284,17 @@ internal sealed class FakePlatform : IProcessMonitor, IProcessController, IProce
 
     public void Remove(ProcessKey key)
     {
+        lock (Frozen)
+            Frozen.RemoveAll(process => process.Key == key);
     }
+
+    /// <summary>Сколько раз просили убрать завершившихся.</summary>
+    public int Pruned { get; private set; }
 
     public void Prune(ProcessSnapshot snapshot)
     {
+        Pruned++;
+        lock (Frozen)
+            Frozen.RemoveAll(process => !snapshot.Processes.Any(sample => sample.Key == process.Key));
     }
 }

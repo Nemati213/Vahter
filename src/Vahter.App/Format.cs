@@ -43,6 +43,16 @@ public static class Format
         };
     }
 
+    /// <summary>Вырезает середину: в пути важнее всего диск и конец с именем файла.</summary>
+    public static string Shorten(string text, int maxLength)
+    {
+        if (text.Length <= maxLength)
+            return text;
+
+        var head = maxLength / 3;
+        return string.Concat(text.AsSpan(0, head), "…", text.AsSpan(text.Length - (maxLength - head - 1)));
+    }
+
     public static string Processes(int count)
     {
         var lastTwo = count % 100;

@@ -15,6 +15,9 @@
   <data name="AppName" xml:space="preserve">
     <value>Вахтер</value>
   </data>
+  <data name="AlreadyRunning" xml:space="preserve">
+    <value>«Вахтер» уже запущен, но не отвечает этому окну. Возможно, он открыт от имени администратора. Найдите его на панели задач.</value>
+  </data>
   <data name="PageProcesses" xml:space="preserve">
     <value>Процессы</value>
   </data>
@@ -81,6 +84,9 @@
   <data name="Priority" xml:space="preserve">
     <value>Приоритет</value>
   </data>
+  <data name="Cores" xml:space="preserve">
+    <value>Ядра…</value>
+  </data>
   <data name="ShowInTree" xml:space="preserve">
     <value>Показать в процессах</value>
   </data>
@@ -89,6 +95,9 @@
   </data>
   <data name="Cancel" xml:space="preserve">
     <value>Отмена</value>
+  </data>
+  <data name="Apply" xml:space="preserve">
+    <value>Применить</value>
   </data>
   <data name="PriorityIdle" xml:space="preserve">
     <value>Низкий</value>
@@ -105,6 +114,9 @@
   <data name="PriorityHigh" xml:space="preserve">
     <value>Высокий</value>
   </data>
+  <data name="PriorityCurrent" xml:space="preserve">
+    <value>{0}, выбран сейчас</value>
+  </data>
   <data name="StateFrozen" xml:space="preserve">
     <value>Заморожен</value>
   </data>
@@ -117,11 +129,17 @@
   <data name="NameWithCount" xml:space="preserve">
     <value>{0} ({1})</value>
   </data>
+  <data name="NamesAndMore" xml:space="preserve">
+    <value>{0} и ещё {1}</value>
+  </data>
   <data name="UnknownValue" xml:space="preserve">
     <value>—</value>
   </data>
   <data name="NoAccess" xml:space="preserve">
     <value>нет доступа</value>
+  </data>
+  <data name="PathUnknown" xml:space="preserve">
+    <value>Путь к файлу неизвестен</value>
   </data>
   <data name="UnitPercent" xml:space="preserve">
     <value>{0}%</value>
@@ -168,11 +186,23 @@
   <data name="MemoryUsed" xml:space="preserve">
     <value>{0} из {1}</value>
   </data>
-  <data name="PressurePhysical" xml:space="preserve">
-    <value>Оперативка заканчивается: свободно {0}. Больше всего занимают: {1}</value>
+  <data name="PhysicalLow" xml:space="preserve">
+    <value>Оперативки мало: свободно {0}.</value>
   </data>
-  <data name="PressureCommit" xml:space="preserve">
-    <value>Windows почти исчерпала предел выделения: осталось {0}. Программы могут начать падать. Больше всего выделено: {1}</value>
+  <data name="PhysicalCritical" xml:space="preserve">
+    <value>Оперативка почти исчерпана: свободно {0}.</value>
+  </data>
+  <data name="CommitLow" xml:space="preserve">
+    <value>Подходит предел выделения: осталось {0}.</value>
+  </data>
+  <data name="CommitCritical" xml:space="preserve">
+    <value>Предел выделения почти исчерпан: осталось {0}. Программы могут начать падать.</value>
+  </data>
+  <data name="CulpritsPhysical" xml:space="preserve">
+    <value>Больше всего занимают в оперативке: {0}</value>
+  </data>
+  <data name="CulpritsCommit" xml:space="preserve">
+    <value>Больше всего выделено: {0}</value>
   </data>
   <data name="FrozenLeft" xml:space="preserve">
     <value>Остались замороженные процессы: {0}</value>
@@ -207,9 +237,6 @@
   <data name="KillTreeItem" xml:space="preserve">
     <value>{0} (PID {1})</value>
   </data>
-  <data name="KillTreeNothing" xml:space="preserve">
-    <value>Закрывать нечего: все процессы этого дерева защищены</value>
-  </data>
   <data name="KillTreeDone" xml:space="preserve">
     <value>Закрыто {0}</value>
   </data>
@@ -240,6 +267,33 @@
   <data name="PriorityFailed" xml:space="preserve">
     <value>Не удалось сменить приоритет {0}: Windows не дала это сделать</value>
   </data>
+  <data name="CoresTitle" xml:space="preserve">
+    <value>Ядра для {0}</value>
+  </data>
+  <data name="CoresMessage" xml:space="preserve">
+    <value>Процесс будет работать только на отмеченных логических процессорах. Выбор действует, пока процесс не закроется.</value>
+  </data>
+  <data name="CoresAll" xml:space="preserve">
+    <value>Все</value>
+  </data>
+  <data name="CoreNumber" xml:space="preserve">
+    <value>ЦП {0}</value>
+  </data>
+  <data name="CoresCount" xml:space="preserve">
+    <value>Выбрано {0} из {1}</value>
+  </data>
+  <data name="CoresNone" xml:space="preserve">
+    <value>Выбрано {0} из {1}. Отметьте хотя бы одно ядро</value>
+  </data>
+  <data name="CoresDone" xml:space="preserve">
+    <value>Ядра изменены: {0}</value>
+  </data>
+  <data name="CoresFailed" xml:space="preserve">
+    <value>Не удалось сменить ядра {0}: Windows не дала это сделать</value>
+  </data>
+  <data name="CoresUnknown" xml:space="preserve">
+    <value>{0}: не удалось узнать, на каких ядрах он работает. Возможно, нужны права администратора, процесс уже завершился или занимает сразу несколько групп процессоров</value>
+  </data>
   <data name="ConfirmTitle" xml:space="preserve">
     <value>{0}: нужно подтверждение</value>
   </data>
@@ -254,6 +308,21 @@
   </data>
   <data name="AccessDenied" xml:space="preserve">
     <value>{0}: нужны права администратора</value>
+  </data>
+  <data name="ExitTitle" xml:space="preserve">
+    <value>Остались замороженные процессы</value>
+  </data>
+  <data name="ExitMessage" xml:space="preserve">
+    <value>«Вахтер» заморозил: {0}. Они не будут отвечать, пока их не разморозить. Если оставить как есть, «Вахтер» предложит это при следующем запуске.</value>
+  </data>
+  <data name="ExitResume" xml:space="preserve">
+    <value>Разморозить и выйти</value>
+  </data>
+  <data name="ExitLeave" xml:space="preserve">
+    <value>Оставить замороженными</value>
+  </data>
+  <data name="ExitResumeFailed" xml:space="preserve">
+    <value>Не удалось разморозить: {0}. Поэтому «Вахтер» не закрылся. Можно попробовать ещё раз или выйти и оставить их замороженными</value>
   </data>
   <data name="CaptureFailed" xml:space="preserve">
     <value>Не удалось собрать список процессов. На экране прошлые данные, попытка повторится сама</value>

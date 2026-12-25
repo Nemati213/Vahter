@@ -1,0 +1,55 @@
+<UserControl x:Class="Vahter.App.Shell.CoresView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:res="clr-namespace:Vahter.App.Resources"
+             Width="480">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <!-- Не в App.xaml: флажки есть только здесь, и память они занимают, только когда диалог открыт -->
+                <ResourceDictionary Source="pack://application:,,,/Wpf.Ui;component/Controls/CheckBox/CheckBox.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <Style x:Key="CoreBox" BasedOn="{StaticResource DefaultCheckBoxStyle}" TargetType="CheckBox">
+                <Setter Property="Cursor" Value="Arrow" />
+                <Setter Property="MinWidth" Value="0" />
+                <Setter Property="Padding" Value="0,5,8,6" />
+            </Style>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <StackPanel>
+        <TextBlock Text="{x:Static res:Strings.CoresMessage}" TextWrapping="Wrap" />
+        <DockPanel Margin="0,12,0,0">
+            <TextBlock VerticalAlignment="Center" DockPanel.Dock="Right" Text="{Binding CountText}">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding CanApply}" Value="False">
+                                <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+            <CheckBox Command="{Binding ToggleAllCommand}"
+                      Content="{x:Static res:Strings.CoresAll}"
+                      IsChecked="{Binding AreAllSelected, Mode=OneWay}"
+                      Style="{StaticResource CoreBox}" />
+        </DockPanel>
+        <Border Height="1" Margin="0,4,0,4" Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
+        <ScrollViewer MaxHeight="256" Focusable="False" VerticalScrollBarVisibility="Auto">
+            <ItemsControl Focusable="False" ItemsSource="{Binding Cores}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <UniformGrid Columns="4" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <CheckBox Content="{Binding Text}" IsChecked="{Binding IsSelected}" Style="{StaticResource CoreBox}" />
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+    </StackPanel>
+</UserControl>

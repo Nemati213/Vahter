@@ -163,8 +163,30 @@
             </Setter>
         </Style>
         <Style x:Key="PriorityItem" BasedOn="{StaticResource {x:Type MenuItem}}" TargetType="MenuItem">
+            <Setter Property="AutomationProperties.Name" Value="{Binding SpokenText}" />
             <Setter Property="Command" Value="{Binding Select}" />
         </Style>
+        <!-- Общий стиль TextBlock из WPF-UI перебивает крупный шрифт заголовка диалога -->
+        <DataTemplate x:Key="DialogTitle">
+            <TextBlock FontSize="20" FontWeight="SemiBold" Text="{Binding}" TextWrapping="Wrap" />
+        </DataTemplate>
+        <!-- Готовая отметка меню рисует флажок в рамке, а выбор здесь один из нескольких: точка, как в самой Windows -->
+        <DataTemplate x:Key="PriorityText">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Width="24" VerticalAlignment="Center" FontFamily="{StaticResource SegoeFluentIcons}" FontSize="12">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                                    <Setter Property="Text" Value="&#xE915;" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+                <TextBlock Text="{Binding Text}" />
+            </StackPanel>
+        </DataTemplate>
     </ui:FluentWindow.Resources>
 
     <Grid>
@@ -227,7 +249,8 @@
                 </Grid.RowDefinitions>
 
                 <DockPanel Margin="16,12,16,12">
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <TextBlock VerticalAlignment="Center" FontSize="20" FontWeight="SemiBold" Text="{Binding PageTitle}" />
+                    <WrapPanel HorizontalAlignment="Right">
                         <ui:Button Margin="4,0,0,0" Appearance="Transparent" BorderThickness="0" Command="{Binding KillCommand}" Content="{x:Static res:Strings.Kill}" Visibility="{Binding IsProgramsPage, Converter={StaticResource WhenFalse}}">
                             <ui:Button.Icon>
                                 <ui:FontIcon FontFamily="{StaticResource SegoeFluentIcons}" FontSize="16" Glyph="&#xE711;" />
@@ -243,13 +266,22 @@
                                 <ui:FontIcon FontFamily="{StaticResource SegoeFluentIcons}" FontSize="16" Glyph="&#xE769;" />
                             </ui:Button.Icon>
                         </ui:Button>
-                        <ui:Button Margin="4,0,0,0" Appearance="Transparent" BorderThickness="0" Click="OnPriorityClick" Content="{x:Static res:Strings.Priority}" IsEnabled="{Binding HasSelection}" Visibility="{Binding IsProgramsPage, Converter={StaticResource WhenFalse}}">
+                        <ui:Button Margin="4,0,0,0" Appearance="Transparent" BorderThickness="0" AutomationProperties.Name="{x:Static res:Strings.Priority}" Click="OnPriorityClick" IsEnabled="{Binding HasSelection}" Visibility="{Binding IsProgramsPage, Converter={StaticResource WhenFalse}}">
                             <ui:Button.Icon>
-                                <ui:FontIcon FontFamily="{StaticResource SegoeFluentIcons}" FontSize="16" Glyph="&#xE712;" />
+                                <ui:FontIcon FontFamily="{StaticResource SegoeFluentIcons}" FontSize="16" Glyph="&#xEC4A;" />
                             </ui:Button.Icon>
                             <ui:Button.ContextMenu>
-                                <ContextMenu DisplayMemberPath="Text" ItemContainerStyle="{StaticResource PriorityItem}" ItemsSource="{Binding Priorities}" />
+                                <ContextMenu ItemContainerStyle="{StaticResource PriorityItem}" ItemTemplate="{StaticResource PriorityText}" ItemsSource="{Binding Priorities}" Opened="OnProcessMenuOpened" />
                             </ui:Button.ContextMenu>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{x:Static res:Strings.Priority}" />
+                                <TextBlock Margin="8,2,0,0" VerticalAlignment="Center" FontFamily="{StaticResource SegoeFluentIcons}" FontSize="10" Text="&#xE70D;" />
+                            </StackPanel>
+                        </ui:Button>
+                        <ui:Button Margin="4,0,0,0" Appearance="Transparent" BorderThickness="0" Command="{Binding ChooseCoresCommand}" Content="{x:Static res:Strings.Cores}" Visibility="{Binding IsProgramsPage, Converter={StaticResource WhenFalse}}">
+                            <ui:Button.Icon>
+                                <ui:FontIcon FontFamily="{StaticResource SegoeFluentIcons}" FontSize="16" Glyph="&#xE950;" />
+                            </ui:Button.Icon>
                         </ui:Button>
                         <ui:Button Margin="4,0,0,0" Appearance="Transparent" BorderThickness="0" Command="{Binding KillTreeCommand}" Content="{x:Static res:Strings.Kill}" Visibility="{Binding IsProgramsPage, Converter={StaticResource WhenTrue}}">
                             <ui:Button.Icon>
@@ -261,8 +293,7 @@
                                 <ui:FontIcon FontFamily="{StaticResource SegoeFluentIcons}" FontSize="16" Glyph="&#xE8FD;" />
                             </ui:Button.Icon>
                         </ui:Button>
-                    </StackPanel>
-                    <TextBlock VerticalAlignment="Center" FontSize="20" FontWeight="SemiBold" Text="{Binding PageTitle}" />
+                    </WrapPanel>
                 </DockPanel>
 
                 <DockPanel Grid.Row="1" Margin="16,0,16,0">
@@ -296,11 +327,12 @@
                                  VirtualizingPanel.VirtualizationMode="Recycling"
                                  Visibility="{Binding IsProgramsPage, Converter={StaticResource WhenFalse}}">
                         <ui:ListView.ContextMenu>
-                            <ContextMenu Opened="OnMenuOpened">
+                            <ContextMenu Opened="OnProcessMenuOpened">
                                 <MenuItem Command="{Binding KillCommand}" Header="{x:Static res:Strings.Kill}" InputGestureText="Del" />
                                 <MenuItem Command="{Binding KillTreeCommand}" Header="{x:Static res:Strings.KillTree}" InputGestureText="Shift+Del" />
                                 <MenuItem Command="{Binding ToggleFreezeCommand}" Header="{Binding FreezeText}" />
-                                <MenuItem DisplayMemberPath="Text" Header="{x:Static res:Strings.Priority}" ItemContainerStyle="{StaticResource PriorityItem}" ItemsSource="{Binding Priorities}" />
+                                <MenuItem Header="{x:Static res:Strings.Priority}" ItemContainerStyle="{StaticResource PriorityItem}" ItemTemplate="{StaticResource PriorityText}" ItemsSource="{Binding Priorities}" />
+                                <MenuItem Command="{Binding ChooseCoresCommand}" Header="{x:Static res:Strings.Cores}" />
                             </ContextMenu>
                         </ui:ListView.ContextMenu>
                         <ui:ListView.View>
