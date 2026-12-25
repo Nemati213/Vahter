@@ -1,3 +1,13 @@
+EvtClose
+EvtCreateBookmark
+EvtNext
+EvtQuery
+EVT_QUERY_FLAGS
+EvtRender
+EVT_RENDER_FLAGS
+EvtSeek
+EVT_SEEK_FLAGS
+EvtUpdateBookmark
 GetActiveProcessorCount
 GetExitCodeProcess
 GetLongPathName
