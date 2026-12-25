@@ -10,6 +10,9 @@ namespace Vahter.App.Lists;
 
 public interface IIconLoader
 {
+    /// <summary>Сторона значка в точках экрана. Изменилась, значит значок пора просить заново.</summary>
+    int PixelSize => 16;
+
     /// <summary>Из потока интерфейса. Ответ приходит туда же; не нашлось значка, значит ответа не будет.</summary>
     void Load(string path, Action<ImageSource> ready);
 }
@@ -17,7 +20,8 @@ public interface IIconLoader
 /// <summary>Общие ячейки обеих страниц. Сообщает об изменении, только если изменился видимый текст.</summary>
 public abstract class MetricsRow(IIconLoader icons) : ObservableObject
 {
-    private bool _iconRequested;
+    // Каким размером просили значок. 0 значит ещё не просили
+    private int _iconSize;
 
     public string? Path { get; protected set; }
 
@@ -42,9 +46,9 @@ public abstract class MetricsRow(IIconLoader icons) : ObservableObject
     {
         get
         {
-            if (!_iconRequested && Path is not null)
+            if (_iconSize != icons.PixelSize && Path is not null)
             {
-                _iconRequested = true;
+                _iconSize = icons.PixelSize;
                 icons.Load(Path, image => Icon = image);
             }
 
@@ -67,6 +71,10 @@ public abstract class MetricsRow(IIconLoader icons) : ObservableObject
         ResidentText = Format.Bytes(metrics.WorkingSetBytes);
         CommittedText = Format.Bytes(metrics.PrivateBytes);
         IoText = Format.Speed(metrics);
+
+        // Окно переехало на экран с другим масштабом
+        if (_iconSize != 0 && _iconSize != icons.PixelSize)
+            OnPropertyChanged(nameof(Icon));
     }
 }
 

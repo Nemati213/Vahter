@@ -1,7 +1,4 @@
-using System.ComponentModel;
 using System.Drawing;
-using System.IO;
-using System.Runtime.InteropServices;
 using System.Threading.Channels;
 using System.Windows;
 using System.Windows.Interop;
@@ -17,18 +14,34 @@ public sealed class IconLoader : IIconLoader, IDisposable
     private const int MaxCached = 300;
 
     private readonly IUiThread _ui;
-    private readonly Channel<string> _queue = Channel.CreateUnbounded<string>(new UnboundedChannelOptions { SingleReader = true });
+    private readonly Channel<(string Path, int Size)> _queue =
+        Channel.CreateUnbounded<(string Path, int Size)>(new UnboundedChannelOptions { SingleReader = true });
     private readonly Dictionary<string, ImageSource?> _cache = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, List<Action<ImageSource>>> _waiting = new(StringComparer.OrdinalIgnoreCase);
 
     public IconLoader(IUiThread ui)
     {
         _ui = ui;
-        _ = Task.Run(ReadQueueAsync);
+
+        // Свой поток, а не пул: WPF заводит Dispatcher каждому потоку, в котором создана картинка
+        new Thread(ReadQueue) { IsBackground = true, Name = "Icons" }.Start();
     }
 
-    /// <summary>Сторона значка в точках экрана: зависит от масштаба.</summary>
-    public int PixelSize { get; set; } = 16;
+    /// <summary>
+    /// Сторона значка в точках экрана: зависит от масштаба. Менять из потока интерфейса.
+    /// Картинки прежнего размера забываются, строки сами просят новые при следующем кадре.
+    /// </summary>
+    public int PixelSize
+    {
+        get;
+        set
+        {
+            if (field == value)
+                return;
+            field = value;
+            _cache.Clear();
+        }
+    } = 16;
 
     public void Load(string path, Action<ImageSource> ready)
     {
@@ -46,22 +59,33 @@ public sealed class IconLoader : IIconLoader, IDisposable
         }
 
         _waiting[path] = [ready];
-        _queue.Writer.TryWrite(path);
+        _queue.Writer.TryWrite((path, PixelSize));
     }
 
     public void Dispose() => _queue.Writer.TryComplete();
 
-    private async Task ReadQueueAsync()
+    private void ReadQueue()
     {
-        await foreach (var path in _queue.Reader.ReadAllAsync().ConfigureAwait(false))
+        while (_queue.Reader.WaitToReadAsync().AsTask().GetAwaiter().GetResult())
         {
-            var image = Extract(path, PixelSize);
-            _ui.Post(() => Deliver(path, image));
+            while (_queue.Reader.TryRead(out var request))
+            {
+                var (path, size) = request;
+                var image = Extract(path, size);
+                _ui.Post(() => Deliver(path, size, image));
+            }
         }
     }
 
-    private void Deliver(string path, BitmapSource? image)
+    private void Deliver(string path, int size, BitmapSource? image)
     {
+        if (size != PixelSize)
+        {
+            // Масштаб сменился, пока картинка готовилась
+            _queue.Writer.TryWrite((path, PixelSize));
+            return;
+        }
+
         if (_cache.Count >= MaxCached)
             _cache.Clear();
         _cache[path] = image;
@@ -83,10 +107,9 @@ public sealed class IconLoader : IIconLoader, IDisposable
             image.Freeze();
             return image;
         }
-        catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException
-            or Win32Exception or ExternalException or NotSupportedException)
+        catch (Exception)
         {
-            // Нет прав или файл уже удалён: останется общий значок
+            // Нет прав, файл удалён или испорчен: останется общий значок, а очередь пойдёт дальше
             return null;
         }
     }
