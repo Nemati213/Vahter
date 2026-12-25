@@ -86,6 +86,8 @@ public sealed class MainWindowTests
         window.UpdateLayout();
 
         CheckNamesAndWidths(window);
+        CheckScrollCorner(window.ProcessList);
+        CheckScrollCorner(window.ProgramList);
         FollowTheRow(platform, window, model);
         platform.Show(new MonitorFrame(DateTime.UtcNow, tree, [program], new MemoryStatus(100, 50, 50, 100), MemoryPressure.None));
         WaitFor(() => model.Processes.Count == 2);
@@ -116,6 +118,13 @@ public sealed class MainWindowTests
             Assert.True(title.ActualWidth >= natural.DesiredSize.Width - 1, $"{width}: заголовок обрезан");
             Assert.True(window.Toolbar.ActualHeight < 48, $"{width}: кнопки в два ряда");
         }
+    }
+
+    /// <summary>В шаблоне WPF-UI на стыке полос прокрутки две белые линии. Сменится имя шаблона, и они вернутся.</summary>
+    private static void CheckScrollCorner(System.Windows.Controls.ListView list)
+    {
+        Assert.Contains(Descendants(list), part => part is System.Windows.Controls.Primitives.ScrollBar);
+        Assert.DoesNotContain(Descendants(list).OfType<System.Windows.Shapes.Rectangle>(), line => line.Fill is SolidColorBrush { Color: var color } && color == Colors.White);
     }
 
     /// <summary>Фокус идёт за строкой, ждёт её на списке, если она за краем, и переходит к соседней, если она исчезла.</summary>
