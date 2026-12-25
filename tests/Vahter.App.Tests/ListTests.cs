@@ -60,6 +60,34 @@ public sealed class ListTests
         Assert.Equal(10 * 1048576L, expanded[0].Metrics.WorkingSetBytes);
     }
 
+    [Theory]
+    [InlineData(true, 9, 9, "Заморожен")]
+    [InlineData(true, 9, 10, "Заморожен частично")]
+    // Снимок сделан до заморозки
+    [InlineData(true, 0, 9, "Заморожен")]
+    [InlineData(false, 9, 9, "Приостановлен")]
+    // Несколько стоящих потоков бывает и у обычных программ
+    [InlineData(false, 9, 10, "")]
+    public void Frozen_process_with_a_working_thread_is_not_called_frozen(bool isFrozenByUs, int suspended, int threads, string expected)
+    {
+        var tree = Tree.Of(new ProcessSample
+        {
+            Key = Tree.Key(10),
+            ParentPid = 0,
+            ImageName = "app.exe",
+            ThreadCount = threads,
+            SuspendedThreadCount = suspended,
+            IsSuspended = suspended == threads,
+        });
+
+        var row = Assert.Single(new ProcessTreeLayout(_ => null, _ => isFrozenByUs).Build(tree, ByName));
+
+        Assert.Equal(expected, row.State);
+
+        // Кнопка у частично замороженного та же: «Разморозить»
+        Assert.Equal(isFrozenByUs, row.IsFrozen);
+    }
+
     [Fact]
     public void Sorting_stays_inside_the_parent_and_can_be_held()
     {

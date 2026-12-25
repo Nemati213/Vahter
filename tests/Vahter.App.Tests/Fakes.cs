@@ -18,6 +18,12 @@ internal static class Tree
 {
     public static ProcessKey Key(int pid) => new(pid, 1000 + pid);
 
+    public static ProcessTree Of(ProcessSample sample)
+    {
+        var node = NewNode(sample, new ProcessMetrics(0, 0, 0, 0, HasRates: true));
+        return NewTree([node], new Dictionary<ProcessKey, ProcessNode> { [node.Key] = node });
+    }
+
     public static ProcessTree Of(params (int Pid, int Parent, string Name, int Megabytes)[] processes)
     {
         var byKey = new Dictionary<ProcessKey, ProcessNode>();

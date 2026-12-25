@@ -138,6 +138,9 @@
   <data name="StateFrozen" xml:space="preserve">
     <value>Заморожен</value>
   </data>
+  <data name="StateFrozenPartly" xml:space="preserve">
+    <value>Заморожен частично</value>
+  </data>
   <data name="StateSuspended" xml:space="preserve">
     <value>Приостановлен</value>
   </data>

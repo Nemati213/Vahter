@@ -139,9 +139,16 @@ public sealed class ProcessTreeLayout(Func<ProcessKey, string?> pathOf, Func<Pro
         return result != 0 ? result : a.Key.CreateTime.CompareTo(b.Key.CreateTime);
     }
 
+    /// <summary>
+    /// Windows может добавить поток в уже замороженный процесс, и этот поток работает.
+    /// Приостановленных потоков нет совсем: снимок сделан ещё до заморозки, верить надо своему списку.
+    /// </summary>
+    private static string FrozenState(ProcessSample sample) =>
+        sample is { IsSuspended: false, SuspendedThreadCount: > 0 } ? Strings.StateFrozenPartly : Strings.StateFrozen;
+
     private string StateOf(ProcessNode node)
     {
-        var state = isFrozenByUs(node.Key) ? Strings.StateFrozen
+        var state = isFrozenByUs(node.Key) ? FrozenState(node.Sample)
             : node.Sample.IsSuspended ? Strings.StateSuspended
             : "";
         if (node.ParentState != ParentState.Exited)
