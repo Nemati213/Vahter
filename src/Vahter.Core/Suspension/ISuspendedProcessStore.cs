@@ -4,12 +4,12 @@ namespace Vahter.Core.Suspension;
 
 /// <param name="Key">Процесс.</param>
 /// <param name="ImageName">Имя, чтобы показать его после сбоя.</param>
-/// <param name="Count">Сколько приостановок поставил «Вахтер».</param>
+/// <param name="Count">Сколько приостановок поставил Vahter.</param>
 /// <param name="SuspendedAtUtc">Когда заморожен.</param>
 public sealed record SuspendedProcess(ProcessKey Key, string ImageName, int Count, DateTime SuspendedAtUtc);
 
 /// <summary>
-/// Список замороженных на диске. Переживает падение «Вахтера»: при следующем запуске
+/// Список замороженных на диске. Переживает падение Vahter: при следующем запуске
 /// по нему предлагают разморозку.
 /// </summary>
 public interface ISuspendedProcessStore

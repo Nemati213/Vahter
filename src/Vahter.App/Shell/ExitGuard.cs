@@ -6,7 +6,7 @@ using Wpf.Ui.Controls;
 
 namespace Vahter.App.Shell;
 
-/// <summary>Перед выходом спрашивает про тех, кого «Вахтер» заморозил и кто ещё жив. Вызывать из потока интерфейса.</summary>
+/// <summary>Перед выходом спрашивает про тех, кого Vahter заморозил и кто ещё жив. Вызывать из потока интерфейса.</summary>
 public sealed class ExitGuard(
     ISuspendedProcessStore suspended,
     IProcessAccess access,

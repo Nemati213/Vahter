@@ -13,7 +13,7 @@
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
   <data name="Unknown" xml:space="preserve">
-    <value>Не удалось понять, что это за процесс. На всякий случай «Вахтер» его не трогает.</value>
+    <value>Не удалось понять, что это за процесс. На всякий случай Vahter его не трогает.</value>
   </data>
   <data name="Kernel" xml:space="preserve">
     <value>Это часть ядра Windows, а не программа. Закрыть её нельзя.</value>
@@ -22,10 +22,10 @@
     <value>Это системный процесс, без него Windows упадёт.</value>
   </data>
   <data name="Protected" xml:space="preserve">
-    <value>Windows особо защищает этот процесс, обычно это антивирус. «Вахтер» его не трогает.</value>
+    <value>Windows особо защищает этот процесс, обычно это антивирус. Vahter его не трогает.</value>
   </data>
   <data name="Defender" xml:space="preserve">
-    <value>Это защита от вирусов Microsoft Defender. «Вахтер» её не трогает.</value>
+    <value>Это защита от вирусов Microsoft Defender. Vahter её не трогает.</value>
   </data>
   <data name="WindowsSession" xml:space="preserve">
     <value>Этот процесс отвечает за вход в Windows и экран. Без него пропадёт изображение или компьютер перезагрузится.</value>
@@ -52,10 +52,10 @@
     <value>Этот процесс работает от имени Windows или другого пользователя. Без прав администратора проверить и закрыть его нельзя.</value>
   </data>
   <data name="Ancestor" xml:space="preserve">
-    <value>Из этой программы запущен «Вахтер», он может закрыться вместе с ней.</value>
+    <value>Из этой программы запущен Vahter, он может закрыться вместе с ней.</value>
   </data>
   <data name="Self" xml:space="preserve">
-    <value>Это сам «Вахтер». Чтобы закрыть его, выберите «Выход» в меню.</value>
+    <value>Это сам Vahter. Чтобы закрыть его, выберите «Выход» в меню.</value>
   </data>
   <data name="Explorer" xml:space="preserve">
     <value>Это Проводник. Если его закрыть, пропадут панель задач, рабочий стол и окна папок. Обычно они возвращаются сами.</value>

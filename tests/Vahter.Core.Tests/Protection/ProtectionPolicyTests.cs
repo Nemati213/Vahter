@@ -66,7 +66,7 @@ public sealed class ProtectionPolicyTests
     [InlineData(S32 + @"\conhost.exe", ProcessAction.Kill, VerdictKind.NeedsConfirmation, RefusalReason.Shell)]
     [InlineData(S32 + @"\conhost.exe", ProcessAction.Suspend, VerdictKind.Refused, RefusalReason.Shell)]
     [InlineData(S32 + @"\audiodg.exe", ProcessAction.SetPriority, VerdictKind.Refused, RefusalReason.Shell)]
-    // Экран блокировки, запрос пароля, ввод текста: заморозь их, и к «Вахтеру» не вернуться
+    // Экран блокировки, запрос пароля, ввод текста: заморозь их, и к Vahter не вернуться
     [InlineData(Apps + @"\Microsoft.LockApp_1\LockApp.exe", ProcessAction.Suspend, VerdictKind.Refused, RefusalReason.Shell)]
     [InlineData(Apps + @"\Microsoft.LockApp_1\LockApp.exe", ProcessAction.Kill, VerdictKind.NeedsConfirmation, RefusalReason.Shell)]
     [InlineData(Apps + @"\microsoft.creddialoghost_1\CredDialogHost.exe", ProcessAction.Suspend, VerdictKind.Refused, RefusalReason.Shell)]

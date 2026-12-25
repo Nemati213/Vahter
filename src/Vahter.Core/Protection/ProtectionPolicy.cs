@@ -161,7 +161,7 @@ public sealed class ProtectionPolicy : IProtectionPolicy
         _ => ProtectionVerdict.Confirm(RefusalReason.Explorer),
     };
 
-    // Вместе с терминалом закроется и запущенный в нём «Вахтер», а с замороженным он может встать сам
+    // Вместе с терминалом закроется и запущенный в нём Vahter, а с замороженным он может встать сам
     private static ProtectionVerdict ForAncestor(ProcessAction action) =>
         action is ProcessAction.Kill or ProcessAction.KillTree or ProcessAction.Suspend
             ? ProtectionVerdict.Confirm(RefusalReason.Ancestor)

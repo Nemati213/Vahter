@@ -268,7 +268,7 @@ internal sealed class FakePlatform
             return [.. Frozen];
     }
 
-    /// <summary>Как будто «Вахтер» заморозил эти процессы и они ещё живы.</summary>
+    /// <summary>Как будто Vahter заморозил эти процессы и они ещё живы.</summary>
     public void Freeze(params (int Pid, string Name)[] processes)
     {
         foreach (var (pid, name) in processes)

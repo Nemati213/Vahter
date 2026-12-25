@@ -11,7 +11,7 @@ public sealed class StringsTests
     [InlineData("en-US")]
     public void Interface_is_russian_whatever_the_windows_language(string culture)
     {
-        Assert.Equal("Вахтер", Strings.ResourceManager.GetString(nameof(Strings.AppName), new CultureInfo(culture)));
+        Assert.Equal("Vahter", Strings.ResourceManager.GetString(nameof(Strings.AppName), new CultureInfo(culture)));
     }
 
     [Fact]

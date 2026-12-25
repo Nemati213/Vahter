@@ -212,7 +212,7 @@ public sealed class ProcessController : IProcessController
             foreach (var process in closed)
                 process.WaitForExit(Remaining());
 
-            // Сам «Вахтер» никуда не денется, ждать его незачем
+            // Сам Vahter никуда не денется, ждать его незачем
             var waiting = left.FindAll(x => items[x.Index].Result.Reason != RefusalReason.Self);
             while (true)
             {
@@ -331,7 +331,7 @@ public sealed class ProcessController : IProcessController
 
     private ActionResult SuspendOnce(IVerifiedProcess process, Target target)
     {
-        // Приостановки «Вахтера», которые ещё действуют. Записи мало: разморозить мог кто-то другой
+        // Приостановки Vahter, которые ещё действуют. Записи мало: разморозить мог кто-то другой
         SuspendedProcess? active = null;
         if (_suspended.Find(target.Key) is { } known)
         {

@@ -27,7 +27,7 @@ internal sealed class FakeMachine :
 
     public Action<FakeProcess>? Terminated { get; set; }
 
-    /// <summary>Что случится, пока «Вахтер» ждёт выхода закрытого.</summary>
+    /// <summary>Что случится, пока Vahter ждёт выхода закрытого.</summary>
     public Action<FakeProcess>? Waiting { get; set; }
 
     public ProcessController Controller(IProtectionPolicy? policy = null) =>

@@ -51,7 +51,7 @@ public partial class MainWindow : FluentWindow
         MarkSort(ProgramList);
     }
 
-    /// <summary>Показать окно поверх остальных: «Вахтера» попробовали запустить ещё раз.</summary>
+    /// <summary>Показать окно поверх остальных: Vahter попробовали запустить ещё раз.</summary>
     public void BringToFront()
     {
         Restore();

@@ -13,10 +13,10 @@
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
   <data name="AppName" xml:space="preserve">
-    <value>Вахтер</value>
+    <value>Vahter</value>
   </data>
   <data name="AlreadyRunning" xml:space="preserve">
-    <value>«Вахтер» уже запущен, но не отвечает этому окну. Возможно, он открыт от имени администратора. Найдите его на панели задач.</value>
+    <value>Vahter уже запущен, но не отвечает этому окну. Возможно, он открыт от имени администратора. Найдите его на панели задач.</value>
   </data>
   <data name="PageProcesses" xml:space="preserve">
     <value>Процессы</value>
@@ -253,13 +253,13 @@
     <value>Закроется {0} процессов. Несохранённые данные во всех пропадут.</value>
   </data>
   <data name="KillTreeSkippedOne" xml:space="preserve">
-    <value>Будет пропущен {0} процесс. «Вахтер» его не тронет.</value>
+    <value>Будет пропущен {0} процесс. Vahter его не тронет.</value>
   </data>
   <data name="KillTreeSkippedFew" xml:space="preserve">
-    <value>Будут пропущены {0} процесса. «Вахтер» их не тронет.</value>
+    <value>Будут пропущены {0} процесса. Vahter их не тронет.</value>
   </data>
   <data name="KillTreeSkippedMany" xml:space="preserve">
-    <value>Будет пропущено {0} процессов. «Вахтер» их не тронет.</value>
+    <value>Будет пропущено {0} процессов. Vahter их не тронет.</value>
   </data>
   <data name="KillTreeButton" xml:space="preserve">
     <value>Закрыть {0}</value>
@@ -352,7 +352,7 @@
     <value>Остались замороженные процессы</value>
   </data>
   <data name="ExitMessage" xml:space="preserve">
-    <value>«Вахтер» заморозил: {0}. Без разморозки отвечать не будет. Если оставить как есть, «Вахтер» предложит это при следующем запуске.</value>
+    <value>Vahter заморозил: {0}. Без разморозки отвечать не будет. Если оставить как есть, Vahter предложит это при следующем запуске.</value>
   </data>
   <data name="ExitResume" xml:space="preserve">
     <value>Разморозить и выйти</value>
@@ -361,7 +361,7 @@
     <value>Оставить замороженными</value>
   </data>
   <data name="ExitResumeFailed" xml:space="preserve">
-    <value>Не удалось разморозить: {0}. Поэтому «Вахтер» не закрылся. Можно попробовать ещё раз или выйти и оставить их замороженными</value>
+    <value>Не удалось разморозить: {0}. Поэтому Vahter не закрылся. Можно попробовать ещё раз или выйти и оставить их замороженными</value>
   </data>
   <data name="CaptureFailed" xml:space="preserve">
     <value>Не удалось собрать список процессов. На экране прошлые данные, попытка повторится сама</value>

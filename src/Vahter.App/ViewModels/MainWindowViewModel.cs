@@ -471,7 +471,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             RevealRequested?.Invoke(row, isAsked);
     }
 
-    /// <summary>«Вахтер» упал или был закрыт, а процессы так и стоят.</summary>
+    /// <summary>Vahter упал или был закрыт, а процессы так и стоят.</summary>
     private void OfferLeftovers()
     {
         _leftovers = [.. _suspended.GetAll().Where(process => _tree.Contains(process.Key))];

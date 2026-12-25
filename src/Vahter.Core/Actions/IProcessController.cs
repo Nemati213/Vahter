@@ -27,11 +27,11 @@ public interface IProcessController
     TreeResult KillTree(ProcessKey root, ActionInitiator by, bool confirmed = false);
 
     /// <summary>
-    /// Замораживает. Уже замороженный «Вахтером» процесс второй раз не трогает, а размороженный кем-то ещё замораживает снова.
+    /// Замораживает. Процесс, который Vahter уже заморозил, второй раз не трогает, а размороженный кем-то ещё замораживает снова.
     /// </summary>
     ActionResult Suspend(ProcessKey key, ActionInitiator by, bool confirmed = false);
 
-    /// <summary>Снимает ровно столько приостановок, сколько поставил «Вахтер».</summary>
+    /// <summary>Снимает ровно столько приостановок, сколько поставил Vahter.</summary>
     ActionResult Resume(ProcessKey key, ActionInitiator by);
 
     ActionResult SetPriority(ProcessKey key, ProcessPriority priority, ActionInitiator by, bool confirmed = false);

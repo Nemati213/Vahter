@@ -5,7 +5,7 @@ using Vahter.Core.Processes;
 
 namespace Vahter.Native;
 
-/// <summary>Кто мы сами. Нужен, чтобы «Вахтер» не принял себя за чужого.</summary>
+/// <summary>Кто мы сами. Нужен, чтобы Vahter не принял себя за чужого.</summary>
 public static class CurrentProcessKey
 {
     private static readonly ProcessKey Key = Read();

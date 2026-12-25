@@ -2,11 +2,11 @@ using Vahter.Core.Processes;
 
 namespace Vahter.Core.Protection;
 
-/// <summary>Из каких программ запущен процесс. Нужно, чтобы не закрыть «Вахтера» вместе с терминалом, где он запущен.</summary>
+/// <summary>Из каких программ запущен процесс. Нужно, чтобы не закрыть Vahter вместе с терминалом, где он запущен.</summary>
 public static class ProcessAncestors
 {
     /// <summary>
-    /// Родитель первым. Проводник и службы не входят: они запускают всех, вместе с ними «Вахтер» не закроется,
+    /// Родитель первым. Проводник и службы не входят: они запускают всех, вместе с ними Vahter не закроется,
     /// и у них свои правила.
     /// </summary>
     public static IReadOnlyList<ProcessKey> Find(ProcessSnapshot snapshot, ProcessKey process)

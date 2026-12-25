@@ -1,4 +1,4 @@
-# Интерфейс «Вахтера»: решения
+# Интерфейс Vahter: решения
 Метки: **[И]** проверено по исходникам `lepoco/wpfui`, тег 4.3.0 (коммит 153baad). **[Т]** из трекера WPF-UI, сам не воспроизводил. **[П]** предположение или знание по памяти, проверить при сборке. Код ниже не компилировался; цифры ЦП и памяти не измерялись.
 ## 1. WPF-UI 4.3.0
 XAML: `xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"`. C#: `Wpf.Ui` (службы), `Wpf.Ui.Controls`, `Wpf.Ui.Appearance`, `Wpf.Ui.Markup`, `Wpf.Ui.Abstractions`.
@@ -28,7 +28,7 @@ XAML: `xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"`. C#: `Wpf.Ui` (слу�
                  FontFamily="Segoe UI Variable Text, Segoe UI" MinWidth="720" MinHeight="480">
   <Grid>
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
-    <ui:TitleBar Title="Вахтер"/>
+    <ui:TitleBar Title="Vahter"/>
     <ui:NavigationView x:Name="Nav" Grid.Row="1" PaneDisplayMode="Left" IsPaneOpen="False"
                        IsBackButtonVisible="Collapsed" Transition="None" TransitionDuration="0"/>
     <ui:SnackbarPresenter x:Name="Snackbar" Grid.Row="1" VerticalAlignment="Bottom"/>
@@ -127,7 +127,7 @@ public void Apply(IReadOnlyList<RowData> target)          // только пот
 Если 1% ЦП не выйдет: сначала замер в Release, затем заменить `TextBlock` в числовых ячейках на лёгкий элемент с постоянным размером и `OnRender`.
 ## 3. Раскладка в стиле «Диспетчера задач»
 ```
-┌ Вахтер ──────────[ Поиск по имени, пути или PID ]──────────  –  □  × ┐
+┌ Vahter ──────────[ Поиск по имени, пути или PID ]──────────  –  □  × ┐
 │ ≡ │ Процессы                    Закрыть  Заморозить  Приоритет  ⋯     │
 │ ▤ │ (!) Оперативка заканчивается. Больше всего занимают: …            │
 │ ▦ │ Имя            ЦП 34%  В оперативке  Выделено   Диск   PID  Путь  │
@@ -192,7 +192,7 @@ public void Apply(IReadOnlyList<RowData> target)          // только пот
 | После сбоя | Остались замороженные процессы: 2. [Разморозить] [Показать] |
 | Мало оперативки | Оперативка заканчивается: свободно 0,6 ГБ. Больше всего занимают: chrome (1,4 ГБ), game (1,1 ГБ) |
 | Близок предел | Windows почти исчерпала предел выделения: осталось 1,1 ГБ. Программы могут начать падать. Больше всего выделено: … |
-| Отказы | Это системный процесс, без него Windows упадёт · Процесс защищён Windows · Это защита от вирусов, «Вахтер» её не трогает · Не удалось проверить, что это за процесс, поэтому действие запрещено · Нужны права администратора |
+| Отказы | Это системный процесс, без него Windows упадёт · Процесс защищён Windows · Это защита от вирусов, Vahter её не трогает · Не удалось проверить, что это за процесс, поэтому действие запрещено · Нужны права администратора |
 | Итог | Закрыт chrome.exe · Процесс уже завершился |
 
 В диалогах дерева и Проводника `DefaultButton="Close"`, чтобы случайный Enter ничего не закрыл; для одного процесса — `Primary`.
