@@ -53,15 +53,18 @@ public static class Format
         return string.Concat(text.AsSpan(0, head), "…", text.AsSpan(text.Length - (maxLength - head - 1)));
     }
 
-    public static string Processes(int count)
+    public static string Processes(int count) => Count(count, Strings.ProcessesOne, Strings.ProcessesFew, Strings.ProcessesMany);
+
+    /// <summary>Согласует слова с числом: 1 и 21, 2 и 34, 5 и 11. Число подставляется вместо {0}.</summary>
+    public static string Count(int count, string one, string few, string many)
     {
         var lastTwo = count % 100;
         var template = (count % 10) switch
         {
-            _ when lastTwo is >= 11 and <= 14 => Strings.ProcessesMany,
-            1 => Strings.ProcessesOne,
-            >= 2 and <= 4 => Strings.ProcessesFew,
-            _ => Strings.ProcessesMany,
+            _ when lastTwo is >= 11 and <= 14 => many,
+            1 => one,
+            >= 2 and <= 4 => few,
+            _ => many,
         };
         return Text(template, count);
     }

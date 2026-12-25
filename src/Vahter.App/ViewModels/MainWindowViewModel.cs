@@ -8,7 +8,6 @@ using Vahter.App.Shell;
 using Vahter.Core.Actions;
 using Vahter.Core.Monitoring;
 using Vahter.Core.Processes;
-using Vahter.Core.Programs;
 using Vahter.Core.Suspension;
 using Vahter.Core.Tree;
 using Wpf.Ui.Controls;
@@ -39,6 +38,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private readonly IUiThread _ui;
     private readonly TimeProvider _time;
     private readonly ProcessTreeLayout _layout;
+    private readonly ProgramLayout _programLayout;
     private readonly FramePump<ScreenFrame> _pump;
     private readonly MergedRows<ProcessKey, RowData, ProcessRow> _processes;
     private readonly MergedRows<string, ProgramData, ProgramRow> _programs;
@@ -60,6 +60,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private string? _selectedProgramId;
     private bool _isApplying;
     private bool _hasStarted;
+
+    // Человек попросил показать выбранную строку, а кадр с ней ещё не пришёл
+    private bool _isRevealing;
+
+    // Последний кадр перед сбоем. Пока на экране он, сбой не прошёл
+    private MonitorFrame? _lastGoodFrame;
+    private bool _isCaptureFailing;
     private IReadOnlyList<SuspendedProcess> _leftovers = [];
 
     public MainWindowViewModel(
@@ -80,7 +87,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _time = time;
         Notice = notice;
         Memory = new MemoryViewModel(time);
-        _layout = new ProcessTreeLayout(key => _describer.Describe(key).ImagePath, key => _frozen.Contains(key));
+        _layout = new ProcessTreeLayout(PathOf, key => _frozen.Contains(key));
+        _programLayout = new ProgramLayout(PathOf);
         _processes = new(data => data.Key, key => new ProcessRow(key, icons));
         _programs = new(data => data.Program.Id, id => new ProgramRow(id, icons));
         _pump = new FramePump<ScreenFrame>(Build, Apply, OnCaptureFailed, ui);
@@ -100,8 +108,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <summary>true перед обновлением списка, false после: окно возвращает фокус на место.</summary>
     public event Action<bool>? RowsChanging;
 
-    /// <summary>Строку надо показать, даже если она за краем списка.</summary>
-    public event Action<object>? RevealRequested;
+    /// <summary>Строку надо показать, даже если она за краем списка. true: по просьбе человека, фокус идёт туда же.</summary>
+    public event Action<object, bool>? RevealRequested;
 
     public ObservableCollection<ProcessRow> Processes => _processes.Rows;
 
@@ -112,6 +120,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public Notice Notice { get; }
 
     public Notice Leftovers { get; } = new();
+
+    /// <summary>Своя полоса: сбой сбора не должен затирать итог действия.</summary>
+    public Notice CaptureProblem { get; } = new();
 
     public IReadOnlyList<PriorityChoice> Priorities { get; }
 
@@ -176,6 +187,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public void Toggle(ProcessRow row)
     {
+        // При поиске раскрыто всё найденное, и перемена всплыла бы только потом
+        if (_query.Search.Length > 0)
+            return;
+
         var expanded = _query.Expanded;
         _query = _query with { Expanded = expanded.Contains(row.Key) ? expanded.Remove(row.Key) : expanded.Add(row.Key) };
         _pump.Request();
@@ -197,7 +212,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         if (Selected is not { } row)
             return;
-        if (row.IsExpanded)
+        if (row.IsExpanded && _query.Search.Length == 0)
         {
             Toggle(row);
             return;
@@ -270,6 +285,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             expanded = expanded.Add(parent.Key);
         _query = _query with { Expanded = expanded, Search = "" };
         _selectedKey = node.Key;
+        _isRevealing = true;
         SearchText = "";
         PageIndex = 0;
         _pump.Request();
@@ -280,6 +296,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private void ShowCulprit()
     {
         _selectedProgramId = Memory.CulpritId;
+        _isRevealing = _selectedProgramId is not null;
         SearchText = "";
         PageIndex = 1;
         _pump.Request();
@@ -292,6 +309,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         foreach (var process in _leftovers)
             await _actions.ResumeAsync(process.Key, process.ImageName);
     }
+
+    private string? PathOf(ProcessKey key) => _describer.Describe(key).ImagePath;
 
     private bool HasProcess() => !IsProgramsPage && Selected is not null;
 
@@ -323,26 +342,36 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         // Список сам сбрасывает выделение, когда строка уходит. Помним ключ: строка может вернуться
         if (!_isApplying)
+        {
             _selectedKey = value?.Key;
+            _isRevealing = false;
+        }
+
         FreezeText = value is { IsFrozen: true } ? Strings.Resume : Strings.Suspend;
     }
 
     partial void OnSelectedProgramChanged(ProgramRow? value)
     {
         if (!_isApplying)
+        {
             _selectedProgramId = value?.Key;
+            _isRevealing = false;
+        }
     }
 
     private void Reveal(ProcessRow row)
     {
         Selected = row;
-        RevealRequested?.Invoke(row);
+        RevealRequested?.Invoke(row, true);
     }
 
     private void OnFrameReady(MonitorFrame frame)
     {
         PruneSuspended(frame);
         _frame = frame;
+
+        // И при свёрнутом окне: о нехватке памяти надо узнать до того, как его откроют
+        _ui.Post(() => Memory.Update(frame.Memory, frame.Pressure));
         if (_isActive)
             _pump.Request();
     }
@@ -359,7 +388,19 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     private void OnCaptureFailed(Exception error) => OnCaptureFailed();
 
-    private void OnCaptureFailed() => _ui.Post(() => Notice.Show(InfoBarSeverity.Warning, Strings.CaptureFailed));
+    private void OnCaptureFailed()
+    {
+        var lastGood = _frame;
+        _ui.Post(() =>
+        {
+            // Попытки идут каждую секунду, а сказать о сбое надо один раз
+            if (_isCaptureFailing)
+                return;
+            _isCaptureFailing = true;
+            _lastGoodFrame = lastGood;
+            CaptureProblem.Show(InfoBarSeverity.Warning, Strings.CaptureFailed);
+        });
+    }
 
     private ScreenFrame? Build()
     {
@@ -368,27 +409,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         _frozen = [.. _suspended.GetAll().Select(process => process.Key)];
         var query = _query with { HoldOrder = Environment.TickCount64 < Interlocked.Read(ref _holdUntil) };
-        return _programsShown
-            ? new ScreenFrame(frame, query, null, BuildPrograms(frame, query.Search))
-            : new ScreenFrame(frame, query, _layout.Build(frame.Tree, query), null);
-    }
+        if (!_programsShown)
+            return new ScreenFrame(frame, query, _layout.Build(frame.Tree, query), null);
 
-    private List<ProgramData> BuildPrograms(MonitorFrame frame, string search)
-    {
-        var sort = _programSort;
-        var programs = frame.Programs.Where(program => program.ImageName.Contains(search, StringComparison.OrdinalIgnoreCase));
-        Func<ProgramSummary, IComparable> by = sort.Column switch
-        {
-            SortColumn.Cpu => program => program.Total.CpuPercent,
-            SortColumn.Io => program => program.Total.IoBytesPerSecond,
-            SortColumn.Resident => program => program.Total.WorkingSetBytes,
-            SortColumn.Committed => program => program.Total.PrivateBytes,
-            SortColumn.Count => program => program.ProcessCount,
-            _ => program => program.ImageName,
-        };
-        var ordered = sort.Descending ? programs.OrderByDescending(by) : programs.OrderBy(by);
-        return [.. ordered.ThenBy(program => program.Id, StringComparer.Ordinal)
-            .Select(program => new ProgramData(program, _describer.Describe(program.Roots[0]).ImagePath))];
+        var programs = new ProgramQuery(query.Search, _programSort, query.HoldOrder);
+        return new ScreenFrame(frame, query, null, _programLayout.Build(frame.Programs, frame.Tree, programs));
     }
 
     private void Apply(ScreenFrame frame)
@@ -400,6 +425,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             OfferLeftovers();
         }
 
+        if (_isCaptureFailing && !ReferenceEquals(frame.Source, _lastGoodFrame))
+        {
+            _isCaptureFailing = false;
+            _lastGoodFrame = null;
+            CaptureProblem.IsOpen = false;
+        }
+
+        // Кадр могли начать собирать до просьбы показать строку: в нём её ветка ещё свёрнута
+        var isFresh = frame.Query.Search == _query.Search && ReferenceEquals(frame.Query.Expanded, _query.Expanded);
         RowsChanging?.Invoke(true);
         _isApplying = true;
         if (frame.Processes is not null)
@@ -409,8 +443,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             Selected = _selectedKey is { } key ? _processes.Find(key) : null;
             FreezeText = Selected is { IsFrozen: true } ? Strings.Resume : Strings.Suspend;
             EmptyText = Processes.Count > 0 ? "" : Format.Text(Strings.SearchEmpty, frame.Query.Search);
-            if (isReturning && Selected is not null)
-                RevealRequested?.Invoke(Selected);
+            RevealSelected(Selected, isReturning, isFresh);
         }
 
         if (frame.Programs is not null)
@@ -419,13 +452,23 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             var isReturning = SelectedProgram is null;
             SelectedProgram = _selectedProgramId is { } id ? _programs.Find(id) : null;
             EmptyText = Programs.Count > 0 ? "" : Format.Text(Strings.SearchEmpty, frame.Query.Search);
-            if (isReturning && SelectedProgram is not null)
-                RevealRequested?.Invoke(SelectedProgram);
+            RevealSelected(SelectedProgram, isReturning, isFresh);
         }
 
         _isApplying = false;
         RowsChanging?.Invoke(false);
-        Memory.Update(frame.Source.Memory, frame.Source.Pressure);
+    }
+
+    private void RevealSelected(object? row, bool isReturning, bool isFresh)
+    {
+        if (row is null)
+            return;
+
+        var isAsked = _isRevealing && isFresh;
+        if (isAsked)
+            _isRevealing = false;
+        if (isAsked || isReturning)
+            RevealRequested?.Invoke(row, isAsked);
     }
 
     /// <summary>«Вахтер» упал или был закрыт, а процессы так и стоят.</summary>
@@ -435,7 +478,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (_leftovers.Count > 0)
         {
             Leftovers.Show(InfoBarSeverity.Warning,
-                Format.Text(Strings.FrozenLeft, string.Join(", ", _leftovers.Select(process => process.ImageName))));
+                Format.Text(_leftovers.Count == 1 ? Strings.FrozenLeftOne : Strings.FrozenLeft, string.Join(", ", _leftovers.Select(process => process.ImageName))));
         }
 
         // Почти все программы человека лежат под Проводником: без раскрытия список выглядит пустым

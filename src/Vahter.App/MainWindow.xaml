@@ -18,6 +18,8 @@
         <app:IndentMarginConverter x:Key="IndentMargin" />
         <app:VisibleWhenConverter x:Key="WhenTrue" Expected="True" />
         <app:VisibleWhenConverter x:Key="WhenFalse" Expected="False" />
+        <!-- Уже этого заголовок страницы и кнопки с подписями в одну строку не помещаются -->
+        <app:NarrowerThanConverter x:Key="WhenNarrow" Limit="960" />
 
         <Style x:Key="TextCell" TargetType="TextBlock">
             <Setter Property="FontSize" Value="12" />
@@ -70,8 +72,18 @@
                                        VerticalAlignment="Center"
                                        FontFamily="{StaticResource SegoeFluentIcons}"
                                        FontSize="10"
-                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                       Text="{TemplateBinding Content}" />
+                                       Text="{TemplateBinding Content}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Path=(SystemParameters.HighContrast)}" Value="True">
+                                                <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListViewItem}}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
                         </Border>
                     </ControlTemplate>
                 </Setter.Value>
@@ -123,6 +135,16 @@
                                 <Setter TargetName="Back" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
                                 <Setter TargetName="Pill" Property="Visibility" Value="Visible" />
                             </Trigger>
+                            <!-- В контрастных темах заливка выше прозрачна, и выбранную строку не видно -->
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource Self}}" Value="True" />
+                                    <Condition Binding="{Binding Path=(SystemParameters.HighContrast)}" Value="True" />
+                                </MultiDataTrigger.Conditions>
+                                <Setter TargetName="Back" Property="Background" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}" />
+                                <Setter TargetName="Pill" Property="Visibility" Value="Collapsed" />
+                                <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}" />
+                            </MultiDataTrigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -157,6 +179,16 @@
                                 <Setter TargetName="Back" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
                                 <Setter TargetName="Pill" Property="Visibility" Value="Visible" />
                             </Trigger>
+                            <!-- В контрастных темах заливка выше прозрачна, и выбранную строку не видно -->
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource Self}}" Value="True" />
+                                    <Condition Binding="{Binding Path=(SystemParameters.HighContrast)}" Value="True" />
+                                </MultiDataTrigger.Conditions>
+                                <Setter TargetName="Back" Property="Background" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}" />
+                                <Setter TargetName="Pill" Property="Visibility" Value="Collapsed" />
+                                <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}" />
+                            </MultiDataTrigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -165,6 +197,20 @@
         <Style x:Key="PriorityItem" BasedOn="{StaticResource {x:Type MenuItem}}" TargetType="MenuItem">
             <Setter Property="AutomationProperties.Name" Value="{Binding SpokenText}" />
             <Setter Property="Command" Value="{Binding Select}" />
+        </Style>
+        <!-- Подпись берётся из имени для диктора. В узком окне остаётся значок с подсказкой, как на панелях самой Windows -->
+        <Style x:Key="ToolButton" BasedOn="{StaticResource {x:Type ui:Button}}" TargetType="ui:Button">
+            <Setter Property="Margin" Value="4,0,0,0" />
+            <Setter Property="Appearance" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Content" Value="{Binding Path=(AutomationProperties.Name), RelativeSource={RelativeSource Self}}" />
+            <Setter Property="ToolTip" Value="{Binding Path=(AutomationProperties.Name), RelativeSource={RelativeSource Self}}" />
+            <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=ui:FluentWindow}, Converter={StaticResource WhenNarrow}}" Value="True">
+                    <Setter Property="Content" Value="{x:Null}" />
+                </DataTrigger>
+            </Style.Triggers>
         </Style>
         <!-- Общий стиль TextBlock из WPF-UI перебивает крупный шрифт заголовка диалога -->
         <DataTemplate x:Key="DialogTitle">
@@ -242,31 +288,29 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
                 <DockPanel Margin="16,12,16,12">
-                    <TextBlock VerticalAlignment="Center" FontSize="20" FontWeight="SemiBold" Text="{Binding PageTitle}" />
-                    <WrapPanel HorizontalAlignment="Right">
-                        <ui:Button Margin="4,0,0,0" Appearance="Transparent" BorderThickness="0" Command="{Binding KillCommand}" Content="{x:Static res:Strings.Kill}" Visibility="{Binding IsProgramsPage, Converter={StaticResource WhenFalse}}">
+                    <TextBlock x:Name="TitleText" VerticalAlignment="Center" FontSize="20" FontWeight="SemiBold" Text="{Binding PageTitle}" />
+                    <WrapPanel x:Name="Toolbar" HorizontalAlignment="Right">
+                        <ui:Button Style="{StaticResource ToolButton}" Command="{Binding KillCommand}" AutomationProperties.Name="{x:Static res:Strings.Kill}" Visibility="{Binding IsProgramsPage, Converter={StaticResource WhenFalse}}">
                             <ui:Button.Icon>
                                 <ui:FontIcon FontFamily="{StaticResource SegoeFluentIcons}" FontSize="16" Glyph="&#xE711;" />
                             </ui:Button.Icon>
                         </ui:Button>
-                        <ui:Button Margin="4,0,0,0" Appearance="Transparent" BorderThickness="0" Command="{Binding KillTreeCommand}" Content="{x:Static res:Strings.KillTree}" Visibility="{Binding IsProgramsPage, Converter={StaticResource WhenFalse}}">
+                        <ui:Button Style="{StaticResource ToolButton}" Command="{Binding KillTreeCommand}" AutomationProperties.Name="{x:Static res:Strings.KillTree}" Visibility="{Binding IsProgramsPage, Converter={StaticResource WhenFalse}}">
                             <ui:Button.Icon>
                                 <ui:FontIcon FontFamily="{StaticResource SegoeFluentIcons}" FontSize="16" Glyph="&#xE74D;" />
                             </ui:Button.Icon>
                         </ui:Button>
-                        <ui:Button Margin="4,0,0,0" Appearance="Transparent" BorderThickness="0" Command="{Binding ToggleFreezeCommand}" Content="{Binding FreezeText}" Visibility="{Binding IsProgramsPage, Converter={StaticResource WhenFalse}}">
+                        <ui:Button Style="{StaticResource ToolButton}" Command="{Binding ToggleFreezeCommand}" AutomationProperties.Name="{Binding FreezeText}" Visibility="{Binding IsProgramsPage, Converter={StaticResource WhenFalse}}">
                             <ui:Button.Icon>
                                 <ui:FontIcon FontFamily="{StaticResource SegoeFluentIcons}" FontSize="16" Glyph="&#xE769;" />
                             </ui:Button.Icon>
                         </ui:Button>
-                        <ui:Button Margin="4,0,0,0" Appearance="Transparent" BorderThickness="0" AutomationProperties.Name="{x:Static res:Strings.Priority}" Click="OnPriorityClick" IsEnabled="{Binding HasSelection}" Visibility="{Binding IsProgramsPage, Converter={StaticResource WhenFalse}}">
+                        <ui:Button Style="{StaticResource ToolButton}" AutomationProperties.Name="{x:Static res:Strings.Priority}" Click="OnPriorityClick" IsEnabled="{Binding HasSelection}" Visibility="{Binding IsProgramsPage, Converter={StaticResource WhenFalse}}">
                             <ui:Button.Icon>
                                 <ui:FontIcon FontFamily="{StaticResource SegoeFluentIcons}" FontSize="16" Glyph="&#xEC4A;" />
                             </ui:Button.Icon>
@@ -274,21 +318,21 @@
                                 <ContextMenu ItemContainerStyle="{StaticResource PriorityItem}" ItemTemplate="{StaticResource PriorityText}" ItemsSource="{Binding Priorities}" Opened="OnProcessMenuOpened" />
                             </ui:Button.ContextMenu>
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="{x:Static res:Strings.Priority}" />
+                                <TextBlock Text="{x:Static res:Strings.Priority}" Visibility="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=ui:FluentWindow}, Converter={StaticResource WhenNarrow}}" />
                                 <TextBlock Margin="8,2,0,0" VerticalAlignment="Center" FontFamily="{StaticResource SegoeFluentIcons}" FontSize="10" Text="&#xE70D;" />
                             </StackPanel>
                         </ui:Button>
-                        <ui:Button Margin="4,0,0,0" Appearance="Transparent" BorderThickness="0" Command="{Binding ChooseCoresCommand}" Content="{x:Static res:Strings.Cores}" Visibility="{Binding IsProgramsPage, Converter={StaticResource WhenFalse}}">
+                        <ui:Button Style="{StaticResource ToolButton}" Command="{Binding ChooseCoresCommand}" AutomationProperties.Name="{x:Static res:Strings.Cores}" Visibility="{Binding IsProgramsPage, Converter={StaticResource WhenFalse}}">
                             <ui:Button.Icon>
                                 <ui:FontIcon FontFamily="{StaticResource SegoeFluentIcons}" FontSize="16" Glyph="&#xE950;" />
                             </ui:Button.Icon>
                         </ui:Button>
-                        <ui:Button Margin="4,0,0,0" Appearance="Transparent" BorderThickness="0" Command="{Binding KillTreeCommand}" Content="{x:Static res:Strings.Kill}" Visibility="{Binding IsProgramsPage, Converter={StaticResource WhenTrue}}">
+                        <ui:Button Style="{StaticResource ToolButton}" Command="{Binding KillTreeCommand}" AutomationProperties.Name="{x:Static res:Strings.Kill}" Visibility="{Binding IsProgramsPage, Converter={StaticResource WhenTrue}}">
                             <ui:Button.Icon>
                                 <ui:FontIcon FontFamily="{StaticResource SegoeFluentIcons}" FontSize="16" Glyph="&#xE711;" />
                             </ui:Button.Icon>
                         </ui:Button>
-                        <ui:Button Margin="4,0,0,0" Appearance="Transparent" BorderThickness="0" Command="{Binding ShowInTreeCommand}" Content="{x:Static res:Strings.ShowInTree}" Visibility="{Binding IsProgramsPage, Converter={StaticResource WhenTrue}}">
+                        <ui:Button Style="{StaticResource ToolButton}" Command="{Binding ShowInTreeCommand}" AutomationProperties.Name="{x:Static res:Strings.ShowInTree}" Visibility="{Binding IsProgramsPage, Converter={StaticResource WhenTrue}}">
                             <ui:Button.Icon>
                                 <ui:FontIcon FontFamily="{StaticResource SegoeFluentIcons}" FontSize="16" Glyph="&#xE8FD;" />
                             </ui:Button.Icon>
@@ -296,19 +340,24 @@
                     </WrapPanel>
                 </DockPanel>
 
-                <DockPanel Grid.Row="1" Margin="16,0,16,0">
-                    <ui:Button Margin="8,0,0,8" Command="{Binding ShowCulpritCommand}" Content="{x:Static res:Strings.Show}" DockPanel.Dock="Right" Visibility="{Binding Memory.Warning.IsOpen, Converter={StaticResource WhenTrue}}" />
-                    <ui:InfoBar Margin="0,0,0,8" IsOpen="{Binding Memory.Warning.IsOpen, Mode=TwoWay}" Message="{Binding Memory.Warning.Message}" Severity="{Binding Memory.Warning.Severity}" />
-                </DockPanel>
-                <DockPanel Grid.Row="2" Margin="16,0,16,0">
-                    <ui:Button Margin="8,0,0,8" Command="{Binding ResumeLeftoversCommand}" Content="{x:Static res:Strings.Resume}" DockPanel.Dock="Right" Visibility="{Binding Leftovers.IsOpen, Converter={StaticResource WhenTrue}}" />
-                    <ui:InfoBar Margin="0,0,0,8" IsOpen="{Binding Leftovers.IsOpen, Mode=TwoWay}" Message="{Binding Leftovers.Message}" Severity="{Binding Leftovers.Severity}" />
-                </DockPanel>
-                <DockPanel Grid.Row="3" Margin="16,0,16,0">
-                    <ui:InfoBar Margin="0,0,0,8" IsOpen="{Binding Notice.IsOpen, Mode=TwoWay}" Message="{Binding Notice.Message}" Severity="{Binding Notice.Severity}" />
-                </DockPanel>
+                <StackPanel Grid.Row="1">
+                    <DockPanel Margin="16,0,16,0">
+                        <ui:Button Margin="8,0,0,8" Command="{Binding ShowCulpritCommand}" Content="{x:Static res:Strings.Show}" DockPanel.Dock="Right" Visibility="{Binding Memory.Warning.IsOpen, Converter={StaticResource WhenTrue}}" />
+                        <ui:InfoBar Margin="0,0,0,8" IsOpen="{Binding Memory.Warning.IsOpen, Mode=TwoWay}" Message="{Binding Memory.Warning.Message}" Severity="{Binding Memory.Warning.Severity}" />
+                    </DockPanel>
+                    <DockPanel Margin="16,0,16,0">
+                        <ui:Button Margin="8,0,0,8" Command="{Binding ResumeLeftoversCommand}" Content="{x:Static res:Strings.Resume}" DockPanel.Dock="Right" Visibility="{Binding Leftovers.IsOpen, Converter={StaticResource WhenTrue}}" />
+                        <ui:InfoBar Margin="0,0,0,8" IsOpen="{Binding Leftovers.IsOpen, Mode=TwoWay}" Message="{Binding Leftovers.Message}" Severity="{Binding Leftovers.Severity}" />
+                    </DockPanel>
+                    <DockPanel Margin="16,0,16,0">
+                        <ui:InfoBar Margin="0,0,0,8" IsOpen="{Binding CaptureProblem.IsOpen, Mode=TwoWay}" Message="{Binding CaptureProblem.Message}" Severity="{Binding CaptureProblem.Severity}" />
+                    </DockPanel>
+                    <DockPanel Margin="16,0,16,0">
+                        <ui:InfoBar Margin="0,0,0,8" IsOpen="{Binding Notice.IsOpen, Mode=TwoWay}" Message="{Binding Notice.Message}" Severity="{Binding Notice.Severity}" />
+                    </DockPanel>
+                </StackPanel>
 
-                <Grid Grid.Row="4" Margin="12,0,4,0">
+                <Grid Grid.Row="2" Margin="12,0,4,0">
                     <ui:ListView x:Name="ProcessList"
                                  Padding="0"
                                  BorderThickness="0"
@@ -317,6 +366,7 @@
                                  GridViewColumnHeader.Click="OnHeaderClick"
                                  ItemContainerStyle="{StaticResource ListRow}"
                                  ItemsSource="{Binding Processes}"
+                                 ContextMenuOpening="OnMenuOpening"
                                  PreviewKeyDown="OnListKeyDown"
                                  PreviewMouseMove="OnListMouseMove"
                                  ScrollViewer.CanContentScroll="True"
@@ -327,7 +377,7 @@
                                  VirtualizingPanel.VirtualizationMode="Recycling"
                                  Visibility="{Binding IsProgramsPage, Converter={StaticResource WhenFalse}}">
                         <ui:ListView.ContextMenu>
-                            <ContextMenu Opened="OnProcessMenuOpened">
+                            <ContextMenu Closed="OnMenuClosed" Opened="OnProcessMenuOpened">
                                 <MenuItem Command="{Binding KillCommand}" Header="{x:Static res:Strings.Kill}" InputGestureText="Del" />
                                 <MenuItem Command="{Binding KillTreeCommand}" Header="{x:Static res:Strings.KillTree}" InputGestureText="Shift+Del" />
                                 <MenuItem Command="{Binding ToggleFreezeCommand}" Header="{Binding FreezeText}" />
@@ -443,6 +493,7 @@
                                  GridViewColumnHeader.Click="OnHeaderClick"
                                  ItemContainerStyle="{StaticResource ListRow}"
                                  ItemsSource="{Binding Programs}"
+                                 ContextMenuOpening="OnMenuOpening"
                                  PreviewKeyDown="OnListKeyDown"
                                  PreviewMouseMove="OnListMouseMove"
                                  ScrollViewer.CanContentScroll="True"
@@ -453,7 +504,7 @@
                                  VirtualizingPanel.VirtualizationMode="Recycling"
                                  Visibility="{Binding IsProgramsPage, Converter={StaticResource WhenTrue}}">
                         <ui:ListView.ContextMenu>
-                            <ContextMenu Opened="OnMenuOpened">
+                            <ContextMenu Closed="OnMenuClosed" Opened="OnMenuOpened">
                                 <MenuItem Command="{Binding KillTreeCommand}" Header="{x:Static res:Strings.Kill}" InputGestureText="Del" />
                                 <MenuItem Command="{Binding ShowInTreeCommand}" Header="{x:Static res:Strings.ShowInTree}" />
                             </ContextMenu>
@@ -533,6 +584,26 @@
                                         </DataTemplate>
                                     </GridViewColumn.CellTemplate>
                                 </GridViewColumn>
+                                <GridViewColumn Width="72">
+                                    <GridViewColumn.Header>
+                                        <GridViewColumnHeader Content="{x:Static res:Strings.ColumnPid}" HorizontalContentAlignment="Right" Tag="{x:Static lists:SortColumn.Pid}" ToolTip="{x:Static res:Strings.TipProgramPid}" />
+                                    </GridViewColumn.Header>
+                                    <GridViewColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Style="{StaticResource NumberCell}" Text="{Binding PidText, Mode=OneWay}" />
+                                        </DataTemplate>
+                                    </GridViewColumn.CellTemplate>
+                                </GridViewColumn>
+                                <GridViewColumn Width="420">
+                                    <GridViewColumn.Header>
+                                        <GridViewColumnHeader Content="{x:Static res:Strings.ColumnPath}" HorizontalContentAlignment="Left" Tag="{x:Static lists:SortColumn.Path}" />
+                                    </GridViewColumn.Header>
+                                    <GridViewColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Style="{StaticResource TextCell}" Text="{Binding PathText, Mode=OneWay}" />
+                                        </DataTemplate>
+                                    </GridViewColumn.CellTemplate>
+                                </GridViewColumn>
                             </ui:GridView>
                         </ui:ListView.View>
                     </ui:ListView>
@@ -543,7 +614,7 @@
                                Text="{Binding EmptyText}" />
                 </Grid>
 
-                <Border Grid.Row="5"
+                <Border Grid.Row="3"
                         Padding="16,8,0,12"
                         BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
                         BorderThickness="0,1,0,0">
@@ -571,6 +642,7 @@
             </Grid>
         </Border>
 
-        <ui:ContentDialogHost x:Name="DialogHost" Grid.RowSpan="2" Grid.ColumnSpan="2" />
+        <!-- Без этого пустое место для диалога ловило бы Tab -->
+        <ui:ContentDialogHost x:Name="DialogHost" Grid.RowSpan="2" Grid.ColumnSpan="2" Focusable="False" />
     </Grid>
 </ui:FluentWindow>

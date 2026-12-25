@@ -105,9 +105,13 @@ public sealed class ProcessActions(
 
         plans.RemoveAll(plan => !CanClose(plan));
         var closing = items.Count(item => item.WillClose);
-        var message = Format.Text(Strings.KillTreeMessage, Format.Processes(closing));
+        var message = Format.Count(closing, Strings.KillTreeMessageOne, Strings.KillTreeMessageFew, Strings.KillTreeMessageMany);
         if (closing < items.Count)
-            message += " " + Format.Text(Strings.KillTreeSkipped, Format.Processes(items.Count - closing));
+        {
+            message += " " + Format.Count(items.Count - closing,
+                Strings.KillTreeSkippedOne, Strings.KillTreeSkippedFew, Strings.KillTreeSkippedMany);
+        }
+
         foreach (var reason in plans.Where(NeedsConfirmation).Select(plan => plan.RootVerdict.Reason).Distinct())
             message += Environment.NewLine + reasonText(reason);
 
@@ -137,7 +141,7 @@ public sealed class ProcessActions(
     private QuestionDetail Describe(TreePlanItem item, bool willClose)
     {
         var text = willClose
-            ? Format.Text(Strings.KillTreeItem, item.ImageName, item.Key.Pid)
+            ? Format.Text(Strings.NameWithPid, item.ImageName, item.Key.Pid)
             : Format.Text(Strings.KillTreeItemSkipped, item.ImageName, item.Key.Pid, reasonText(item.Verdict.Reason));
         return new QuestionDetail(text, new PathLine(describer.Describe(item.Key).ImagePath));
     }
@@ -156,10 +160,11 @@ public sealed class ProcessActions(
 
         var left = items.Where(item => item.Result.Outcome is not (ActionOutcome.Done or ActionOutcome.AlreadyExited))
             .Select(item => item.ImageName).Distinct().ToList();
+        var done = Format.Count(closed, Strings.KillTreeDoneOne, Strings.KillTreeDoneFew, Strings.KillTreeDoneMany);
         if (left.Count == 0)
-            notice.Show(InfoBarSeverity.Success, Format.Text(Strings.KillTreeDone, Format.Processes(closed)));
+            notice.Show(InfoBarSeverity.Success, done);
         else
-            notice.Show(InfoBarSeverity.Warning, Format.Text(Strings.KillTreePartly, Format.Processes(closed), string.Join(", ", left)));
+            notice.Show(InfoBarSeverity.Warning, Format.Text(Strings.KillTreePartly, done, string.Join(", ", left)));
     }
 
     private async Task RunAsync(ProcessKey key, string name, string done, string failed, Func<bool, ActionResult> action)

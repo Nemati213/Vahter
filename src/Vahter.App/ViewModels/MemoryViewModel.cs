@@ -13,14 +13,18 @@ public sealed partial class MemoryViewModel(TimeProvider time) : ObservableObjec
 
     private readonly Alarm[] _alarms =
     [
-        new(pressure => pressure.Physical >= PressureLevel.Low, time),
-        new(pressure => pressure.Physical >= PressureLevel.Critical, time),
-        new(pressure => pressure.Commit >= PressureLevel.Low, time),
-        new(pressure => pressure.Commit >= PressureLevel.Critical, time),
+        new(pressure => pressure.Physical, PressureLevel.Low, time),
+        new(pressure => pressure.Physical, PressureLevel.Critical, time),
+        new(pressure => pressure.Commit, PressureLevel.Low, time),
+        new(pressure => pressure.Commit, PressureLevel.Critical, time),
     ];
 
+    private bool _isCritical;
     private bool _isShown;
     private bool _isDismissed;
+
+    /// <summary>true: память вот-вот кончится, это должно быть заметно и при свёрнутом окне. false: прошло.</summary>
+    public event Action<bool>? CriticalChanged;
 
     [ObservableProperty]
     public partial string PhysicalText { get; private set; } = "";
@@ -55,8 +59,19 @@ public sealed partial class MemoryViewModel(TimeProvider time) : ObservableObjec
             _isDismissed = true;
 
         var isWorse = false;
+        var isNewlyCritical = false;
         foreach (var alarm in _alarms)
-            isWorse |= alarm.Update(pressure);
+        {
+            var isNew = alarm.Update(pressure);
+            isWorse |= isNew;
+            isNewlyCritical |= isNew && alarm.Level == PressureLevel.Critical;
+        }
+
+        if (isNewlyCritical)
+            CriticalChanged?.Invoke(true);
+        else if (_isCritical && pressure.Level != PressureLevel.Critical)
+            CriticalChanged?.Invoke(false);
+        _isCritical = pressure.Level == PressureLevel.Critical;
 
         // Закрытое человеком возвращается, если стало хуже или если нехватка давно прошла и началась снова
         if (isWorse || Array.TrueForAll(_alarms, alarm => !alarm.IsRemembered))
@@ -116,18 +131,20 @@ public sealed partial class MemoryViewModel(TimeProvider time) : ObservableObjec
     /// Один уровень одного показателя. Помнит о себе ещё минуту после того, как всё прошло:
     /// колебания на границе не должны возвращать закрытое предупреждение.
     /// </summary>
-    private sealed class Alarm(Func<MemoryPressure, bool> isOn, TimeProvider time)
+    private sealed class Alarm(Func<MemoryPressure, PressureLevel> levelOf, PressureLevel level, TimeProvider time)
     {
         private static readonly TimeSpan MemorySpan = TimeSpan.FromSeconds(60);
 
         private long? _quietSince;
+
+        public PressureLevel Level { get; } = level;
 
         public bool IsRemembered { get; private set; }
 
         /// <returns>true, если началось заново.</returns>
         public bool Update(MemoryPressure pressure)
         {
-            if (isOn(pressure))
+            if (levelOf(pressure) >= Level)
             {
                 var isNew = !IsRemembered;
                 IsRemembered = true;

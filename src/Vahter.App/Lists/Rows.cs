@@ -147,12 +147,19 @@ public sealed class ProgramRow(string id, IIconLoader icons) : MetricsRow(icons)
 
     public string CountText { get; private set => SetProperty(ref field, value); } = "";
 
+    /// <summary>PID самого старого корня: у нескольких cmd.exe одинаковы и имя, и путь.</summary>
+    public string PidText { get; private set => SetProperty(ref field, value); } = "";
+
+    public string PathText { get; private set => SetProperty(ref field, value); } = "";
+
     public void Update(ProgramData data)
     {
         Path = data.Path;
+        PathText = data.Path ?? Strings.NoAccess;
+        PidText = data.Program.Roots[0].Pid.ToString(CultureInfo.InvariantCulture);
         Roots = data.Program.Roots;
         NameText = data.Program.ImageName;
-        SpokenName = data.Program.ImageName;
+        SpokenName = Format.Text(Strings.NameWithPid, data.Program.ImageName, PidText);
         CountText = data.Program.ProcessCount.ToString(CultureInfo.InvariantCulture);
         UpdateMetrics(data.Program.Total);
     }

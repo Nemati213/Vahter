@@ -1,9 +1,13 @@
 using System.Diagnostics;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
+using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Extensions.DependencyInjection;
+using Vahter.App.Lists;
 using Vahter.App.Shell;
 using Vahter.App.ViewModels;
 using Vahter.Core.Actions;
@@ -29,6 +33,9 @@ public sealed class MainWindowTests
         Assert.Null(error);
     }
 
+    [ThreadStatic]
+    private static bool _isOwnInput;
+
     private static void ShowWindow()
     {
         // Иначе продолжения команд уйдут из потока окна
@@ -49,6 +56,13 @@ public sealed class MainWindowTests
         window.ShowActivated = false;
         window.ShowInTaskbar = false;
         window.Show();
+
+        // За компьютером может работать человек: его клавиши не должны менять исход
+        InputManager.Current.PreProcessInput += (_, e) =>
+        {
+            if (!_isOwnInput && e.StagingItem.Input is KeyEventArgs or TextCompositionEventArgs)
+                e.Cancel();
+        };
 
         var tree = Tree.Of((10, 0, "explorer.exe", 10), (20, 10, "chrome.exe", 100));
         var program = new ProgramSummary
@@ -71,10 +85,100 @@ public sealed class MainWindowTests
         WaitFor(() => model.Selected?.Key == Tree.Key(20));
         window.UpdateLayout();
 
+        CheckNamesAndWidths(window);
+        FollowTheRow(platform, window, model);
+        platform.Show(new MonitorFrame(DateTime.UtcNow, tree, [program], new MemoryStatus(100, 50, 50, 100), MemoryPressure.None));
+        WaitFor(() => model.Processes.Count == 2);
+        model.Selected = model.Processes.First(row => row.Key == Tree.Key(20));
+
         ConfirmKill(platform, window, model);
         ChooseCores(platform, window, model);
         CloseWithFrozen(platform, window);
         Assert.Empty(errors.Messages);
+    }
+
+    private static void CheckNamesAndWidths(MainWindow window)
+    {
+        Assert.False(window.DialogHost.Focusable);
+        var names = Descendants(window).OfType<TitleBarButton>().Select(AutomationProperties.GetName).ToList();
+        Assert.Superset(new HashSet<string> { "Свернуть", "Развернуть", "Закрыть" }, names.ToHashSet());
+        Assert.All(Descendants(window).OfType<InfoBar>(), bar => Assert.Equal("Закрыть сообщение",
+            AutomationProperties.GetName((DependencyObject)bar.Template.FindName("CloseButton", bar))));
+
+        foreach (var width in new[] { 720.0, 959, 960, 1200 })
+        {
+            window.Width = width;
+            Settle();
+            window.UpdateLayout();
+            var title = window.TitleText;
+            var natural = new System.Windows.Controls.TextBlock { Text = title.Text, FontSize = title.FontSize, FontWeight = title.FontWeight, FontFamily = title.FontFamily };
+            natural.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            Assert.True(title.ActualWidth >= natural.DesiredSize.Width - 1, $"{width}: заголовок обрезан");
+            Assert.True(window.Toolbar.ActualHeight < 48, $"{width}: кнопки в два ряда");
+        }
+    }
+
+    /// <summary>Фокус идёт за строкой, ждёт её на списке, если она за краем, и переходит к соседней, если она исчезла.</summary>
+    private static void FollowTheRow(FakePlatform platform, MainWindow window, MainWindowViewModel model)
+    {
+        var all = Enumerable.Range(1, 80).Select(pid => (Pid: pid, Parent: 0, Name: $"q{pid}", Megabytes: 1000 - pid)).ToList();
+        void Show(params (int Pid, int Parent, string Name, int Megabytes)[] rows)
+        {
+            platform.Show(new MonitorFrame(DateTime.UtcNow, Tree.Of(rows), [], new MemoryStatus(100, 50, 50, 100), MemoryPressure.None));
+            WaitFor(() => model.Processes.Select(row => row.Key.Pid).SequenceEqual(rows.OrderByDescending(row => row.Megabytes).Select(row => row.Pid)));
+        }
+
+        Show([.. all]);
+        model.Selected = model.Processes[2];
+        window.ProcessList.UpdateLayout();
+        ((UIElement)window.ProcessList.ItemContainerGenerator.ContainerFromIndex(2)).Focus();
+        Show([.. all.Select(row => row.Pid == 3 ? row with { Megabytes = 990 } : row)]);
+        Assert.Equal(3, FocusedPid());
+
+        Show([.. all.Select(row => row.Pid == 3 ? row with { Megabytes = 1 } : row)]);
+        Assert.True(window.ProcessList.IsKeyboardFocusWithin);
+        var source = PresentationSource.FromVisual(window)!;
+        _isOwnInput = true;
+        InputManager.Current.ProcessInput(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, Key.Left) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+        _isOwnInput = false;
+        Settle();
+        Assert.Equal(3, FocusedPid());
+
+        ReturnAndPickAnotherRow(window, model);
+
+        Show([.. all.Where(row => row.Pid != 3)]);
+        Assert.Null(model.Selected);
+        Assert.Equal(80, FocusedPid());
+    }
+
+    /// <summary>Вернулся в окно и сразу выбрал другую строку, а кадр пришёл раньше отложенного возврата фокуса.</summary>
+    private static void ReturnAndPickAnotherRow(MainWindow window, MainWindowViewModel model)
+    {
+        var focus = new RowFocus(window.ProcessList);
+        focus.Leave();
+        var picked = model.Processes[^2];
+        ((UIElement)window.ProcessList.ItemContainerGenerator.ContainerFromItem(picked)).Focus();
+
+        focus.BeforeChange();
+        window.ProcessList.Focus();
+        focus.AfterChange();
+        focus.ReturnToWindow();
+        Assert.Equal(picked.Key.Pid, FocusedPid());
+
+        ((UIElement)window.ProcessList.ItemContainerGenerator.ContainerFromItem(model.Selected!)).Focus();
+    }
+
+    private static int? FocusedPid() => (Keyboard.FocusedElement as FrameworkElement)?.DataContext is ProcessRow row ? row.Key.Pid : null;
+
+    private static IEnumerable<DependencyObject> Descendants(DependencyObject parent)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            yield return child;
+            foreach (var next in Descendants(child))
+                yield return next;
+        }
     }
 
     private static void ConfirmKill(FakePlatform platform, MainWindow window, MainWindowViewModel model)

@@ -16,7 +16,11 @@ namespace Vahter.App;
 /// <summary>Подключает настоящие процессы: Core и Native.</summary>
 internal static class PlatformServices
 {
-    public static void Register(IServiceCollection services)
+    public static void Register(IServiceCollection services) => Register(services, Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vahter"));
+
+    /// <param name="dataFolder">Где лежат журнал и список замороженных.</param>
+    public static void Register(IServiceCollection services, string dataFolder)
     {
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<IProcessInspector>(_ => new ProcessInspector());
@@ -35,8 +39,8 @@ internal static class PlatformServices
         services.AddSingleton<IProtectionPolicy>(provider => new ProtectionPolicy(
             provider.GetRequiredService<IProcessInspector>(), ProtectionContexts.Create()));
         services.AddSingleton<IActionJournal>(provider => new JsonLinesActionJournal(
-            GetDataFile("journal.jsonl"), provider.GetRequiredService<TimeProvider>()));
-        services.AddSingleton<ISuspendedProcessStore>(_ => new JsonSuspendedProcessStore(GetDataFile("suspended.json")));
+            GetDataFile(dataFolder, "journal.jsonl"), provider.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<ISuspendedProcessStore>(_ => new JsonSuspendedProcessStore(GetDataFile(dataFolder, "suspended.json")));
 
         // Источник снимков не потокобезопасен, поэтому у монитора и у контроллера он свой
         services.AddSingleton<IProcessMonitor>(provider => new ProcessMonitor(
@@ -59,9 +63,8 @@ internal static class PlatformServices
         services.AddSingleton<Func<RefusalReason, string>>(_ => RefusalText.For);
     }
 
-    private static string GetDataFile(string name)
+    private static string GetDataFile(string folder, string name)
     {
-        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vahter");
         Directory.CreateDirectory(folder);
         return Path.Combine(folder, name);
     }

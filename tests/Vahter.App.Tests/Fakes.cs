@@ -151,11 +151,7 @@ internal sealed class FakePlatform
 {
     public event Action<MonitorFrame>? FrameReady;
 
-    public event Action<Exception>? CaptureFailed
-    {
-        add { }
-        remove { }
-    }
+    public event Action<Exception>? CaptureFailed;
 
     public List<string> Calls { get; } = [];
 
@@ -201,6 +197,8 @@ internal sealed class FakePlatform
         LastFrame = frame;
         FrameReady?.Invoke(frame);
     }
+
+    public void Fail() => CaptureFailed?.Invoke(new InvalidOperationException());
 
     public void Start(TimeSpan interval)
     {

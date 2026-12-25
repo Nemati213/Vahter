@@ -69,6 +69,24 @@
   <data name="TipIo" xml:space="preserve">
     <value>Чтение и запись всех видов: диск, сеть и обмен с другими программами</value>
   </data>
+  <data name="TipProgramPid" xml:space="preserve">
+    <value>PID самого старого процесса программы</value>
+  </data>
+  <data name="WindowMinimize" xml:space="preserve">
+    <value>Свернуть</value>
+  </data>
+  <data name="WindowMaximize" xml:space="preserve">
+    <value>Развернуть</value>
+  </data>
+  <data name="WindowRestore" xml:space="preserve">
+    <value>Восстановить</value>
+  </data>
+  <data name="WindowClose" xml:space="preserve">
+    <value>Закрыть</value>
+  </data>
+  <data name="CloseNotice" xml:space="preserve">
+    <value>Закрыть сообщение</value>
+  </data>
   <data name="Kill" xml:space="preserve">
     <value>Закрыть</value>
   </data>
@@ -204,6 +222,9 @@
   <data name="CulpritsCommit" xml:space="preserve">
     <value>Больше всего выделено: {0}</value>
   </data>
+  <data name="FrozenLeftOne" xml:space="preserve">
+    <value>Остался замороженный процесс: {0}</value>
+  </data>
   <data name="FrozenLeft" xml:space="preserve">
     <value>Остались замороженные процессы: {0}</value>
   </data>
@@ -222,11 +243,23 @@
   <data name="KillTreeTitle" xml:space="preserve">
     <value>Закрыть {0} и всё, что он запустил?</value>
   </data>
-  <data name="KillTreeMessage" xml:space="preserve">
-    <value>Закроется {0}. Несохранённые данные во всех пропадут.</value>
+  <data name="KillTreeMessageOne" xml:space="preserve">
+    <value>Закроется {0} процесс. Несохранённые данные пропадут.</value>
   </data>
-  <data name="KillTreeSkipped" xml:space="preserve">
-    <value>Будет пропущено: {0}. «Вахтер» их не тронет.</value>
+  <data name="KillTreeMessageFew" xml:space="preserve">
+    <value>Закроются {0} процесса. Несохранённые данные во всех пропадут.</value>
+  </data>
+  <data name="KillTreeMessageMany" xml:space="preserve">
+    <value>Закроется {0} процессов. Несохранённые данные во всех пропадут.</value>
+  </data>
+  <data name="KillTreeSkippedOne" xml:space="preserve">
+    <value>Будет пропущен {0} процесс. «Вахтер» его не тронет.</value>
+  </data>
+  <data name="KillTreeSkippedFew" xml:space="preserve">
+    <value>Будут пропущены {0} процесса. «Вахтер» их не тронет.</value>
+  </data>
+  <data name="KillTreeSkippedMany" xml:space="preserve">
+    <value>Будет пропущено {0} процессов. «Вахтер» их не тронет.</value>
   </data>
   <data name="KillTreeButton" xml:space="preserve">
     <value>Закрыть {0}</value>
@@ -234,14 +267,20 @@
   <data name="KillTreeItemSkipped" xml:space="preserve">
     <value>{0} (PID {1}): пропустить. {2}</value>
   </data>
-  <data name="KillTreeItem" xml:space="preserve">
+  <data name="NameWithPid" xml:space="preserve">
     <value>{0} (PID {1})</value>
   </data>
-  <data name="KillTreeDone" xml:space="preserve">
-    <value>Закрыто {0}</value>
+  <data name="KillTreeDoneOne" xml:space="preserve">
+    <value>Закрыт {0} процесс</value>
+  </data>
+  <data name="KillTreeDoneFew" xml:space="preserve">
+    <value>Закрыто {0} процесса</value>
+  </data>
+  <data name="KillTreeDoneMany" xml:space="preserve">
+    <value>Закрыто {0} процессов</value>
   </data>
   <data name="KillTreePartly" xml:space="preserve">
-    <value>Закрыто {0}. Не закрыты: {1}</value>
+    <value>{0}. Не закрыто: {1}</value>
   </data>
   <data name="SuspendTitle" xml:space="preserve">
     <value>Заморозить {0}?</value>
@@ -313,7 +352,7 @@
     <value>Остались замороженные процессы</value>
   </data>
   <data name="ExitMessage" xml:space="preserve">
-    <value>«Вахтер» заморозил: {0}. Они не будут отвечать, пока их не разморозить. Если оставить как есть, «Вахтер» предложит это при следующем запуске.</value>
+    <value>«Вахтер» заморозил: {0}. Без разморозки отвечать не будет. Если оставить как есть, «Вахтер» предложит это при следующем запуске.</value>
   </data>
   <data name="ExitResume" xml:space="preserve">
     <value>Разморозить и выйти</value>

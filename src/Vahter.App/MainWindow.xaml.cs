@@ -5,6 +5,7 @@ using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Vahter.App.Lists;
 using Vahter.App.Shell;
 using Vahter.App.ViewModels;
@@ -19,7 +20,9 @@ public partial class MainWindow : FluentWindow
     private readonly MainWindowViewModel _model;
     private readonly IconLoader _icons;
     private readonly ExitGuard _exit;
-    private bool _wasListFocused;
+    private readonly RowFocus _processFocus;
+    private readonly RowFocus _programFocus;
+    private readonly TaskbarAlert _alert;
 
     public MainWindow(MainWindowViewModel viewModel, ContentDialogs dialogs, IconLoader icons, ExitGuard exit)
     {
@@ -29,13 +32,18 @@ public partial class MainWindow : FluentWindow
         DataContext = viewModel;
         InitializeComponent();
 
+        _processFocus = new RowFocus(ProcessList);
+        _programFocus = new RowFocus(ProgramList);
+        _alert = new TaskbarAlert(this);
         dialogs.Host = DialogHost;
+        dialogs.Showing += OnDialogShowing;
         viewModel.RowsChanging += KeepFocus;
-        viewModel.RevealRequested += row => ActiveList.ScrollIntoView(row);
-        StateChanged += (_, _) => viewModel.SetActive(WindowState != WindowState.Minimized);
-        Loaded += (_, _) => viewModel.Start();
+        viewModel.RevealRequested += Reveal;
+        viewModel.Memory.CriticalChanged += OnMemoryCritical;
+        StateChanged += OnStateChanged;
+        Loaded += OnLoaded;
         Application.Current.SessionEnding += (_, _) => _exit.AllowExit();
-        foreach (var notice in new[] { viewModel.Memory.Warning, viewModel.Leftovers, viewModel.Notice })
+        foreach (var notice in new[] { viewModel.Memory.Warning, viewModel.Leftovers, viewModel.CaptureProblem, viewModel.Notice })
             notice.Announced += Announce;
 
         // Обе страницы начинают с одного порядка
@@ -62,11 +70,25 @@ public partial class MainWindow : FluentWindow
 
     private System.Windows.Controls.ListView ActiveList => _model.IsProgramsPage ? ProgramList : ProcessList;
 
+    private RowFocus ActiveFocus => _model.IsProgramsPage ? _programFocus : _processFocus;
+
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
         SetIconSize(VisualTreeHelper.GetDpi(this));
         SystemTheme.Follow(this);
+    }
+
+    protected override void OnDeactivated(EventArgs e)
+    {
+        base.OnDeactivated(e);
+        ActiveFocus.Leave();
+    }
+
+    protected override void OnActivated(EventArgs e)
+    {
+        base.OnActivated(e);
+        ReturnFocus(focus => focus.ReturnToWindow());
     }
 
     protected override async void OnClosing(CancelEventArgs e)
@@ -110,22 +132,60 @@ public partial class MainWindow : FluentWindow
 
     private void SetIconSize(DpiScale dpi) => _icons.PixelSize = (int)Math.Round(IconSize * dpi.DpiScaleX);
 
-    /// <summary>Перестановка строки пересоздаёт её элемент, и клавиатурный фокус пропадает.</summary>
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        ButtonNames.Apply(this);
+        _model.Start();
+    }
+
+    private void OnStateChanged(object? sender, EventArgs e)
+    {
+        ButtonNames.Apply(this);
+        _model.SetActive(WindowState != WindowState.Minimized);
+    }
+
+    /// <summary>Окно само не всплывает: человек может быть занят. Открытому окну хватает полосы сверху.</summary>
+    private void OnMemoryCritical(bool isCritical)
+    {
+        if (!isCritical)
+            _alert.Stop();
+        else if (!IsActive)
+            _alert.Start();
+    }
+
     private void KeepFocus(bool isStarting)
     {
         if (isStarting)
-        {
-            _wasListFocused = ActiveList.IsKeyboardFocusWithin;
-            return;
-        }
-
-        if (_wasListFocused && Keyboard.FocusedElement is not System.Windows.Controls.ListViewItem
-            && ActiveList.SelectedItem is { } selected
-            && ActiveList.ItemContainerGenerator.ContainerFromItem(selected) is UIElement row)
-        {
-            row.Focus();
-        }
+            ActiveFocus.BeforeChange();
+        else
+            ActiveFocus.AfterChange();
     }
+
+    private void Reveal(object row, bool isAsked)
+    {
+        if (isAsked)
+            ActiveFocus.GoTo(row);
+        else
+            ActiveList.ScrollIntoView(row);
+    }
+
+    private void OnDialogShowing(bool isStarting)
+    {
+        if (isStarting)
+            ActiveFocus.Leave();
+        else
+            ReturnFocus(focus => focus.Return());
+    }
+
+    /// <summary>После всех: диалог и меню сначала сами возвращают фокус на прежний элемент, а его уже может не быть.</summary>
+    private void ReturnFocus(Action<RowFocus> back) => Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+    {
+        // Уже открыт следующий диалог, фокус нужен ему
+        if (DialogHost.Content is not null)
+            return;
+        back(_processFocus);
+        back(_programFocus);
+    });
 
     private void OnToggleClick(object sender, RoutedEventArgs e)
     {
@@ -155,6 +215,10 @@ public partial class MainWindow : FluentWindow
 
     private void OnListMouseMove(object sender, MouseEventArgs e) => _model.HoldOrder();
 
+    private void OnMenuOpening(object sender, System.Windows.Controls.ContextMenuEventArgs e) => ActiveFocus.Leave();
+
+    private void OnMenuClosed(object sender, RoutedEventArgs e) => ReturnFocus(focus => focus.Return());
+
     private void OnMenuOpened(object sender, RoutedEventArgs e) => _model.HoldOrder();
 
     private void OnProcessMenuOpened(object sender, RoutedEventArgs e)
@@ -166,6 +230,9 @@ public partial class MainWindow : FluentWindow
     private void OnListKeyDown(object sender, KeyEventArgs e)
     {
         _model.HoldOrder();
+        if (e.Key is Key.Up or Key.Down or Key.Left or Key.Right or Key.PageUp or Key.PageDown)
+            ActiveFocus.BeforeArrow();
+
         switch (e.Key)
         {
             case Key.Delete when Keyboard.Modifiers == ModifierKeys.Shift || _model.IsProgramsPage:

@@ -75,9 +75,9 @@ public sealed class ProcessActionsTests : IAsyncDisposable
         var dialogs = new FakeDialogs(true);
         await Actions(dialogs).KillTreeAsync([Tree.Key(5)], "a.exe");
 
-        Assert.Contains("1 процесс", Assert.Single(dialogs.Asked).Message, StringComparison.Ordinal);
+        Assert.Equal("Закроется 1 процесс. Несохранённые данные пропадут.", Assert.Single(dialogs.Asked).Message);
         Assert.Equal(InfoBarSeverity.Success, _notice.Severity);
-        Assert.Contains("1 процесс", _notice.Message, StringComparison.Ordinal);
+        Assert.Equal("Закрыт 1 процесс", _notice.Message);
     }
 
     [Fact]
@@ -132,7 +132,7 @@ public sealed class ProcessActionsTests : IAsyncDisposable
 
         var question = Assert.Single(dialogs.Asked);
         Assert.Contains("2 процесса", question.Message, StringComparison.Ordinal);
-        Assert.Contains("1 процесс", question.Message, StringComparison.Ordinal);
+        Assert.Contains("Будет пропущен 1 процесс.", question.Message, StringComparison.Ordinal);
         Assert.Contains("<Service>", question.Details![0].Text, StringComparison.Ordinal);
         Assert.Equal(@"C:\Apps\svc.exe", question.Details[0].Path.Full);
         Assert.Equal(3, question.Details.Count);

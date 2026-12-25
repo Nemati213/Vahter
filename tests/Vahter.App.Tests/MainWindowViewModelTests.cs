@@ -3,6 +3,9 @@ using Vahter.App.Shell;
 using Vahter.App.ViewModels;
 using Vahter.Core.Memory;
 using Vahter.Core.Monitoring;
+using Wpf.Ui.Appearance;
+using Wpf.Ui.Controls;
+using WindowsTheme = Wpf.Ui.Appearance.SystemTheme;
 
 namespace Vahter.App.Tests;
 
@@ -42,6 +45,59 @@ public sealed class MainWindowViewModelTests : IAsyncDisposable
         Assert.InRange(_platform.Pruned, 3, 6);
     }
 
+    [Fact]
+    public async Task Capture_failure_is_told_once_beside_the_action_result_and_closes_itself()
+    {
+        await using var services = Build(out var model);
+        Show();
+        Assert.True(SpinWait.SpinUntil(() => model.Processes.Count == 1, TimeSpan.FromSeconds(20)));
+        var spoken = 0;
+        model.CaptureProblem.Announced += _ => spoken++;
+        services.GetRequiredService<Notice>().Show(InfoBarSeverity.Success, "Закрыт a.exe");
+
+        _platform.Fail();
+        Assert.True(model.CaptureProblem.IsOpen);
+        model.CaptureProblem.IsOpen = false;
+        _platform.Fail();
+        Assert.False(model.CaptureProblem.IsOpen);
+        Assert.Equal(1, spoken);
+        Assert.Equal("Закрыт a.exe", services.GetRequiredService<Notice>().Message);
+
+        model.CaptureProblem.IsOpen = true;
+        Show();
+        Assert.True(SpinWait.SpinUntil(() => !model.CaptureProblem.IsOpen, TimeSpan.FromSeconds(20)));
+    }
+
+    [Fact]
+    public async Task Memory_is_watched_while_the_window_is_minimized()
+    {
+        await using var services = Build(out var model);
+        var signals = new List<bool>();
+        model.Memory.CriticalChanged += signals.Add;
+        model.SetActive(false);
+
+        Show(new MemoryPressure(PressureLevel.Critical, PressureLevel.Normal, []));
+        Show(new MemoryPressure(PressureLevel.Critical, PressureLevel.Normal, []));
+        Assert.True(model.Memory.Warning.IsOpen);
+        Assert.Equal([true], signals);
+
+        Show();
+        Assert.Equal([true, false], signals);
+    }
+
+    [Theory]
+    [InlineData(true, true, WindowsTheme.HC1, ApplicationTheme.HighContrast)]
+    [InlineData(false, true, WindowsTheme.HC1, ApplicationTheme.Light)]
+    [InlineData(false, false, WindowsTheme.HC1, ApplicationTheme.Dark)]
+    public void Theme_changes_only_when_windows_really_changed_it(bool contrast, bool light, WindowsTheme windows, ApplicationTheme expected)
+    {
+        var look = Shell.SystemTheme.Choose(contrast, light, windows);
+
+        Assert.Equal(expected, look.Theme);
+        Assert.Equal(look, Shell.SystemTheme.Choose(contrast, light, windows));
+        Assert.Equal(contrast, look != Shell.SystemTheme.Choose(contrast, light, WindowsTheme.HC2));
+    }
+
     public ValueTask DisposeAsync() => _platform.DisposeAsync();
 
     private ServiceProvider Build(out MainWindowViewModel model)
@@ -55,8 +111,8 @@ public sealed class MainWindowViewModelTests : IAsyncDisposable
         return services;
     }
 
-    private void Show() => _platform.Show(new MonitorFrame(
-        DateTime.UtcNow, Tree.Of((10, 0, "alive.exe", 10)), [], new MemoryStatus(100, 50, 50, 100), MemoryPressure.None));
+    private void Show(MemoryPressure? pressure = null) => _platform.Show(new MonitorFrame(
+        DateTime.UtcNow, Tree.Of((10, 0, "alive.exe", 10)), [], new MemoryStatus(100, 50, 50, 100), pressure ?? MemoryPressure.None));
 
     private sealed class ImmediateUi : IUiThread
     {

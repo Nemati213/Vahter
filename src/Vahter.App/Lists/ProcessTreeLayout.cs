@@ -33,10 +33,7 @@ public sealed record TreeQuery(string Search, SortOrder Sort, ImmutableHashSet<P
 /// </summary>
 public sealed class ProcessTreeLayout(Func<ProcessKey, string?> pathOf, Func<ProcessKey, bool> isFrozenByUs)
 {
-    // Вес нового значения. Порядок идёт по сглаженному, чтобы строки не прыгали от каждого всплеска
-    private const double Smoothing = 0.4;
-
-    private Dictionary<ProcessKey, (double Cpu, double Io)> _smoothed = [];
+    private readonly SmoothedLoad<ProcessKey> _smoothed = new();
     private Dictionary<ProcessKey, int> _places = [];
     private readonly HashSet<ProcessKey> _found = [];
     private ProcessTree? _tree;
@@ -50,7 +47,7 @@ public sealed class ProcessTreeLayout(Func<ProcessKey, string?> pathOf, Func<Pro
         _hold = query.HoldOrder && _placedBy == (query.Sort, query.Search);
         if (!ReferenceEquals(tree, _tree))
         {
-            Smooth(tree);
+            _smoothed.Update(tree.All.Select(node => (node.Key, node.Subtree)));
             _tree = tree;
         }
 
@@ -67,20 +64,6 @@ public sealed class ProcessTreeLayout(Func<ProcessKey, string?> pathOf, Func<Pro
         _places = places;
         _placedBy = (query.Sort, query.Search);
         return rows;
-    }
-
-    private void Smooth(ProcessTree tree)
-    {
-        var next = new Dictionary<ProcessKey, (double Cpu, double Io)>(tree.Count);
-        foreach (var node in tree.All)
-        {
-            var now = (Cpu: node.Subtree.CpuPercent, Io: node.Subtree.IoBytesPerSecond);
-            next[node.Key] = _smoothed.TryGetValue(node.Key, out var old)
-                ? (old.Cpu + (Smoothing * (now.Cpu - old.Cpu)), old.Io + (Smoothing * (now.Io - old.Io)))
-                : now;
-        }
-
-        _smoothed = next;
     }
 
     /// <summary>Отмечает найденные процессы и всех их предков.</summary>

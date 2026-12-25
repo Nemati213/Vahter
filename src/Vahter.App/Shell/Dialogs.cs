@@ -51,6 +51,9 @@ public sealed class ContentDialogs : IDialogs
     // Шире обычного: три длинные кнопки иначе обрезаются
     private const double ExitWidth = 600;
 
+    /// <summary>true перед открытием диалога, false после: окно возвращает фокус на место.</summary>
+    public event Action<bool>? Showing;
+
     public ContentDialogHost? Host { get; set; }
 
     public async Task<bool> ConfirmAsync(Question question)
@@ -58,7 +61,7 @@ public sealed class ContentDialogs : IDialogs
         var dialog = Create(question.Title, new QuestionView { DataContext = question }, question.ConfirmText);
         if (question.IsDangerous)
             dialog.DefaultButton = ContentDialogButton.Close;
-        return await dialog.ShowAsync() == ContentDialogResult.Primary;
+        return await ShowAsync(dialog) == ContentDialogResult.Primary;
     }
 
     public async Task<bool> ChooseCoresAsync(CoresViewModel cores)
@@ -71,7 +74,7 @@ public sealed class ContentDialogs : IDialogs
             if (dialog.Template.FindName("PrimaryButton", dialog) is ButtonBase apply)
                 apply.SetBinding(UIElement.IsEnabledProperty, new Binding(nameof(cores.CanApply)) { Source = cores });
         };
-        return await dialog.ShowAsync() == ContentDialogResult.Primary;
+        return await ShowAsync(dialog) == ContentDialogResult.Primary;
     }
 
     public async Task<ExitAnswer> AskBeforeExitAsync(string message)
@@ -79,12 +82,25 @@ public sealed class ContentDialogs : IDialogs
         var question = new Question(Strings.ExitTitle, message, Strings.ExitResume, IsDangerous: false);
         var dialog = Create(question.Title, new QuestionView { DataContext = question, Width = ExitWidth }, question.ConfirmText);
         dialog.SecondaryButtonText = Strings.ExitLeave;
-        return await dialog.ShowAsync() switch
+        return await ShowAsync(dialog) switch
         {
             ContentDialogResult.Primary => ExitAnswer.ResumeAndExit,
             ContentDialogResult.Secondary => ExitAnswer.LeaveFrozen,
             _ => ExitAnswer.Cancel,
         };
+    }
+
+    private async Task<ContentDialogResult> ShowAsync(ContentDialog dialog)
+    {
+        Showing?.Invoke(true);
+        try
+        {
+            return await dialog.ShowAsync();
+        }
+        finally
+        {
+            Showing?.Invoke(false);
+        }
     }
 
     private ContentDialog Create(string title, object content, string confirmText)
