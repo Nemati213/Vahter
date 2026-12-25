@@ -43,6 +43,12 @@ public enum RefusalReason
     /// <summary>Имя системное, а папка чужая: похоже на подделку. Нужно подтверждение.</summary>
     Impostor,
 
+    /// <summary>Работает от имени системы, и Windows не даёт узнать о нём больше.</summary>
+    SystemOwned,
+
+    /// <summary>Программа, из которой запущен «Вахтер»: вместе с ней закроется и он. Нужно подтверждение.</summary>
+    Ancestor,
+
     /// <summary>Сам «Вахтер».</summary>
     Self,
 

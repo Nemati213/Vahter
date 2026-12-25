@@ -124,7 +124,7 @@ public sealed class ProcessController : IProcessController
     /// Корень в списке не повторяется. Если он не закрылся, потомков никто не трогает;
     /// так же и с ветками внутри дерева.
     /// </summary>
-    public TreeResult KillTree(ProcessKey root, ActionInitiator by)
+    public TreeResult KillTree(ProcessKey root, ActionInitiator by, bool confirmed = false)
     {
         var target = Look(root);
 
@@ -140,7 +140,7 @@ public sealed class ProcessController : IProcessController
         var closed = new List<IVerifiedProcess>();
         try
         {
-            var rootResult = Finish(ProcessAction.KillTree, target, by, Close(root, ProcessAction.KillTree, closed));
+            var rootResult = Finish(ProcessAction.KillTree, target, by, Close(root, ProcessAction.KillTree, confirmed, closed));
             if (!IsGone(rootResult))
                 return new TreeResult(rootResult, items);
 
@@ -168,7 +168,7 @@ public sealed class ProcessController : IProcessController
             Walk(current, parents, seen, child =>
             {
                 var node = new Target(child.Key, child.ImageName, _inspector.Inspect(child.Key)?.ImagePath);
-                var result = Finish(ProcessAction.Kill, node, by, Close(child.Key, ProcessAction.Kill, closed));
+                var result = Finish(ProcessAction.Kill, node, by, Close(child.Key, ProcessAction.Kill, confirmed: false, closed));
                 items.Add(new TreeResultItem(child.Key, child.ImageName, result));
                 return IsGone(result);
             });
@@ -204,9 +204,9 @@ public sealed class ProcessController : IProcessController
     private static bool IsGone(ActionResult result) => result.Outcome is ActionOutcome.Done or ActionOutcome.AlreadyExited;
 
     /// <summary>Закрывает один процесс дерева. Закрытый остаётся в <paramref name="closed"/>, освобождает его вызвавший.</summary>
-    private ActionResult Close(ProcessKey key, ProcessAction action, List<IVerifiedProcess> closed)
+    private ActionResult Close(ProcessKey key, ProcessAction action, bool confirmed, List<IVerifiedProcess> closed)
     {
-        if (Forbid(key, action, confirmed: false) is { } stop)
+        if (Forbid(key, action, confirmed) is { } stop)
             return stop;
 
         var process = _access.OpenVerified(key, ProcessRights.Terminate);

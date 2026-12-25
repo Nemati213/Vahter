@@ -140,7 +140,7 @@ internal sealed class FakePlatform : IProcessMonitor, IProcessController, IProce
 
     public TreePlan PlanKillTree(ProcessKey root) => Plan!;
 
-    public TreeResult KillTree(ProcessKey root, ActionInitiator by)
+    public TreeResult KillTree(ProcessKey root, ActionInitiator by, bool confirmed = false)
     {
         Calls.Add($"killtree {root.Pid}");
         return new TreeResult(Answer, [.. Plan!.Items.Select(item => new TreeResultItem(

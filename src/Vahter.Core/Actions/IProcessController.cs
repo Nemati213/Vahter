@@ -18,7 +18,11 @@ public interface IProcessController
     TreePlan PlanKillTree(ProcessKey root);
 
     /// <summary>Закрывает корень, затем потомков, включая появившихся по ходу дела. Защищённых пропускает.</summary>
-    TreeResult KillTree(ProcessKey root, ActionInitiator by);
+    /// <remarks>
+    /// Корень отвечает в <see cref="TreeResult.Root"/> и в списке не повторяется.
+    /// <paramref name="confirmed"/> снимает вопрос только о корне: потомки, о которых надо спрашивать, пропускаются.
+    /// </remarks>
+    TreeResult KillTree(ProcessKey root, ActionInitiator by, bool confirmed = false);
 
     /// <summary>Замораживает. Уже замороженный «Вахтером» процесс второй раз не трогает.</summary>
     ActionResult Suspend(ProcessKey key, ActionInitiator by, bool confirmed = false);
