@@ -1,2 +1,15 @@
-OpenProcess
+GetActiveProcessorCount
+GetExitCodeProcess
+GetPriorityClass
+GetProcessAffinityMask
+GetProcessId
 GetProcessTimes
+IsProcessCritical
+K32GetPerformanceInfo
+OpenProcess
+ProcessIdToSessionId
+QueryDosDevice
+QueryFullProcessImageName
+SetPriorityClass
+SetProcessAffinityMask
+WIN32_ERROR

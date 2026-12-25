@@ -1,0 +1,94 @@
+using System.Diagnostics;
+
+namespace Vahter.Native.Tests;
+
+public sealed class NtProcessSnapshotSourceTests : IDisposable
+{
+    private const long MB = 1024 * 1024;
+
+    private readonly NtProcessSnapshotSource _source = new(TimeProvider.System);
+
+    public void Dispose() => _source.Dispose();
+
+    [Fact]
+    public void Own_process_is_present_with_real_numbers()
+    {
+        var before = Stopwatch.GetTimestamp();
+        var snapshot = _source.Capture();
+
+        var own = Assert.Single(snapshot.Processes, p => p.Key.Pid == Environment.ProcessId);
+        Assert.Equal(CurrentProcessKey.Get(), own.Key);
+        Assert.Equal(Path.GetFileName(Environment.ProcessPath), own.ImageName, ignoreCase: true);
+
+        using var self = Process.GetCurrentProcess();
+        Assert.Equal(self.StartTime.ToFileTimeUtc(), own.Key.CreateTime);
+        Assert.Equal(self.SessionId, own.SessionId);
+        Assert.InRange(own.PrivateBytes, 4 * MB, 4096 * MB);
+        Assert.InRange(own.WorkingSetBytes, 4 * MB, 4096 * MB);
+        Assert.InRange(own.PrivateBytes, self.PrivateMemorySize64 / 2, self.PrivateMemorySize64 * 2);
+        Assert.True(own.UserTime + own.KernelTime > 0);
+        Assert.True(own.ReadBytes > 0);
+        Assert.True(own.ThreadCount > 0);
+        Assert.True(own.HandleCount > 0);
+        Assert.False(own.IsSuspended);
+        Assert.True(snapshot.Timestamp >= before);
+        Assert.Equal(DateTimeKind.Utc, snapshot.CapturedAtUtc.Kind);
+    }
+
+    [Fact]
+    public void Idle_process_is_skipped_and_system_has_a_name()
+    {
+        var processes = _source.Capture().Processes;
+
+        Assert.DoesNotContain(processes, p => p.Key.Pid <= 0);
+        Assert.Equal("System", Assert.Single(processes, p => p.Key.Pid == 4).ImageName);
+        Assert.Equal(processes.Count, processes.Select(p => p.Key).Distinct().Count());
+    }
+
+    [Fact]
+    public void Many_snapshots_do_not_grow_managed_memory()
+    {
+        var count = _source.Capture().Processes.Count;
+        _source.Capture();
+
+        var retained = GC.GetTotalMemory(forceFullCollection: true);
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 50; i++)
+            _source.Capture();
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+        retained = GC.GetTotalMemory(forceFullCollection: true) - retained;
+
+        // Сам буфер почти мегабайт. Окажись он в куче, на снимок ушло бы намного больше
+        Assert.True(allocated / 50 < (count * 400L) + (64 * 1024), $"На снимок выделено {allocated / 50} байт");
+        Assert.True(retained < 2 * MB, $"Осталось лишних {retained} байт");
+    }
+
+    [Fact]
+    public void Names_are_reused_between_snapshots()
+    {
+        var first = _source.Capture().Processes.Single(p => p.Key == CurrentProcessKey.Get());
+        var second = _source.Capture().Processes.Single(p => p.Key == CurrentProcessKey.Get());
+
+        Assert.Same(first.ImageName, second.ImageName);
+    }
+
+    [Fact]
+    public void Children_have_correct_parent()
+    {
+        using var target = TestTargetProcess.Start("--children", "2");
+
+        var processes = _source.Capture().Processes;
+
+        Assert.Equal(Environment.ProcessId, processes.Single(p => p.Key == target.Key).ParentPid);
+        Assert.Equal(2, target.Descendants.Count);
+        Assert.All(target.Descendants, key => Assert.Equal(target.Pid, processes.Single(p => p.Key == key).ParentPid));
+    }
+
+    [Fact]
+    public void Capture_after_dispose_is_an_error_not_a_crash()
+    {
+        _source.Dispose();
+
+        Assert.Throws<ObjectDisposedException>(() => _source.Capture());
+    }
+}
