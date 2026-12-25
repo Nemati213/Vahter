@@ -8,6 +8,7 @@ internal static class Program
     private const int TickMilliseconds = 50;
 
     private static byte[]? _memory;
+    private static RegisteredWaitHandle? _poolWait;
 
     private static int Main(string[] args)
     {
@@ -34,6 +35,8 @@ internal static class Program
             new Thread(BurnCore) { IsBackground = true }.Start();
         if (options.Depth > 0 && !StartChildren(options))
             return 3;
+        if (options.PoolWait is { } name)
+            _poolWait = WaitInPool(name);
 
         Console.WriteLine($"READY pid={Environment.ProcessId}");
 
@@ -42,6 +45,7 @@ internal static class Program
 
         Thread.Sleep(Timeout.Infinite);
         GC.KeepAlive(_memory);
+        GC.KeepAlive(_poolWait);
         return 0;
     }
 
@@ -60,6 +64,9 @@ internal static class Program
         Random.Shared.NextBytes(memory);
         return memory;
     }
+
+    private static RegisteredWaitHandle WaitInPool(string name) => ThreadPool.RegisterWaitForSingleObject(
+        EventWaitHandle.OpenExisting(name), static (_, _) => { }, null, Timeout.Infinite, executeOnlyOnce: false);
 
     private static void BurnCore()
     {

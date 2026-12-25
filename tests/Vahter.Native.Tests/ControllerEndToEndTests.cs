@@ -1,5 +1,6 @@
 using Vahter.Core.Actions;
 using Vahter.Core.Journal;
+using Vahter.Core.Processes;
 using Vahter.Core.Protection;
 using Vahter.Core.Suspension;
 
@@ -9,6 +10,7 @@ namespace Vahter.Native.Tests;
 public sealed class ControllerEndToEndTests : IDisposable
 {
     private static readonly ActionInitiator User = ActionInitiator.User;
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
 
     private readonly TargetFolder _folder = new();
     private readonly NtProcessSnapshotSource _source = new(TimeProvider.System);
@@ -78,11 +80,35 @@ public sealed class ControllerEndToEndTests : IDisposable
         Assert.True(target.TicksStand());
         Assert.Equal(1, OpenStore().Find(target.Key)?.Count);
 
+        // Изредка Windows сама заводит поток в замороженном процессе. Тогда вторая заморозка нужна, и её надо запомнить
+        var expected = Look(target).IsSuspended ? 1 : 2;
         Assert.Equal(ActionResult.Done, _controller.Suspend(target.Key, User));
-        Assert.Equal(1, OpenStore().Find(target.Key)?.Count);
+        Assert.Equal(expected, OpenStore().Find(target.Key)?.Count);
 
         Assert.Equal(ActionResult.Done, _controller.Resume(target.Key, User));
         Assert.True(target.TicksGrow());
+        Assert.Null(OpenStore().Find(target.Key));
+    }
+
+    [Fact]
+    public void Thread_that_windows_added_to_a_frozen_process_is_frozen_by_the_second_order()
+    {
+        var name = $@"Local\Vahter.Tests.{Guid.NewGuid():N}";
+        using var signal = new EventWaitHandle(false, EventResetMode.AutoReset, name);
+        using var target = TestTargetProcess.Start("--ticks", "--pool-wait", name);
+        Assert.Equal(ActionResult.Done, _controller.Suspend(target.Key, User));
+
+        signal.Set();
+        Assert.True(SpinWait.SpinUntil(() => Look(target) is { IsSuspended: false, SuspendedThreadCount: > 0 }, Patience));
+
+        Assert.Equal(ActionResult.Done, _controller.Suspend(target.Key, User));
+        Assert.True(SpinWait.SpinUntil(() => Look(target).IsSuspended, Patience));
+        Assert.Equal(2, OpenStore().Find(target.Key)?.Count);
+
+        // Одной разморозки человеку должно хватить, сколько бы приостановок ни накопилось
+        Assert.Equal(ActionResult.Done, _controller.Resume(target.Key, User));
+        Assert.True(target.TicksGrow());
+        Assert.Equal(0, Look(target).SuspendedThreadCount);
         Assert.Null(OpenStore().Find(target.Key));
     }
 
@@ -142,6 +168,8 @@ public sealed class ControllerEndToEndTests : IDisposable
         Assert.Equal(ActionResult.Done, _controller.KillTree(child, User, confirmed: true).Root);
         Assert.False(TestTargetProcess.IsAlive(child));
     }
+
+    private ProcessSample Look(TestTargetProcess target) => _source.Capture().Processes.Single(x => x.Key == target.Key);
 
     private JsonSuspendedProcessStore OpenStore() => new(Path.Combine(_folder.Root, "suspended.json"));
 }

@@ -85,11 +85,13 @@ public sealed class ProcessAccessTests
         Assert.Equal(ActionResult.Done, process.Suspend());
         Assert.Equal(ActionResult.Done, process.Resume());
         Assert.True(target.TicksStand());
-        Assert.True(IsSuspended(source, target.Key));
+
+        // Не IsSuspended: за это время Windows могла завести в процессе новый поток, а он не приостановлен
+        Assert.NotEqual(0, CountSuspendedThreads(source, target.Key));
 
         Assert.Equal(ActionResult.Done, process.Resume());
         Assert.True(target.TicksGrow());
-        Assert.False(IsSuspended(source, target.Key));
+        Assert.Equal(0, CountSuspendedThreads(source, target.Key));
     }
 
     [Fact]
@@ -198,4 +200,7 @@ public sealed class ProcessAccessTests
 
     private static bool IsSuspended(NtProcessSnapshotSource source, ProcessKey key) =>
         source.Capture().Processes.Single(p => p.Key == key).IsSuspended;
+
+    private static int CountSuspendedThreads(NtProcessSnapshotSource source, ProcessKey key) =>
+        source.Capture().Processes.Single(p => p.Key == key).SuspendedThreadCount;
 }

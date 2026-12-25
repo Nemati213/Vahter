@@ -17,6 +17,7 @@ internal sealed record TestTargetOptions
           --memory MB     выделить и заполнить память, в каждом процессе дерева
           --cpu           грузить одно ядро, в каждом процессе дерева
           --ticks         печатать TICK <n> раз в 50 мс, только в самом первом процессе
+          --pool-wait E   ждать событие с именем E в пуле потоков Windows, только в самом первом процессе
           --lifetime S    завершиться через S секунд (по умолчанию 120, не больше 600)
 
         Печатает CHILD pid=<pid> created=<FILETIME UTC> parent=<pid> на каждого потомка,
@@ -33,6 +34,12 @@ internal sealed record TestTargetOptions
 
     public bool Ticks { get; private init; }
 
+    /// <summary>
+    /// Имя события, null: не ждать. Если подать его замороженному процессу, Windows заведёт в нём новый поток,
+    /// и этот поток будет работать.
+    /// </summary>
+    public string? PoolWait { get; private init; }
+
     /// <summary>Момент завершения по <see cref="Environment.TickCount64"/>: эти часы общие для всех процессов.</summary>
     public long Deadline { get; private init; }
 
@@ -42,6 +49,7 @@ internal sealed record TestTargetOptions
         int? depth = null;
         long? deadline = null;
         bool cpu = false, ticks = false;
+        string? poolWait = null;
 
         for (var i = 0; i < args.Length; i++)
         {
@@ -53,6 +61,7 @@ internal sealed record TestTargetOptions
                 case "--lifetime": lifetime = (int)ReadNumber(args, ref i, MaxLifetimeSeconds); break;
                 case "--cpu": cpu = true; break;
                 case "--ticks": ticks = true; break;
+                case "--pool-wait": poolWait = ReadText(args, ref i); break;
 
                 // Служебный: ребёнок получает срок родителя, а не отсчитывает свой заново
                 case "--deadline": deadline = ReadNumber(args, ref i, long.MaxValue); break;
@@ -68,6 +77,7 @@ internal sealed record TestTargetOptions
             MemoryMB = memory,
             Cpu = cpu,
             Ticks = ticks,
+            PoolWait = poolWait,
             Deadline = Math.Min(deadline ?? long.MaxValue, Environment.TickCount64 + (lifetime * 1000L)),
         };
 
@@ -106,6 +116,12 @@ internal sealed record TestTargetOptions
         }
 
         return total;
+    }
+
+    private static string ReadText(string[] args, ref int index)
+    {
+        var name = args[index];
+        return ++index < args.Length ? args[index] : throw new FormatException($"{name}: нужно значение");
     }
 
     private static long ReadNumber(string[] args, ref int index, long max)

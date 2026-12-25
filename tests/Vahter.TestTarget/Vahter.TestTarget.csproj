@@ -4,6 +4,8 @@
     <OutputType>Exe</OutputType>
     <!-- Подопытных бывает много сразу, каждый должен быть лёгким -->
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <!-- Для pool-wait: потоки в этот пул добавляет ядро, даже когда процесс заморожен. Пул .NET стоит вместе с ним -->
+    <UseWindowsThreadPool>true</UseWindowsThreadPool>
   </PropertyGroup>
 
 </Project>
