@@ -4,4 +4,24 @@
     <InternalsVisibleTo Include="Vahter.Core.Tests" />
   </ItemGroup>
 
+  <!-- Класс RefusalTexts делается из RefusalTexts.resx при каждой сборке, как Strings в Vahter.App -->
+  <ItemGroup>
+    <Compile Include="$(IntermediateOutputPath)RefusalTexts.Designer.cs" Visible="false" />
+  </ItemGroup>
+  <Target Name="GenerateRefusalTextsClass"
+          BeforeTargets="CoreCompile"
+          DependsOnTargets="PrepareForBuild"
+          Inputs="Resources\RefusalTexts.resx"
+          Outputs="$(IntermediateOutputPath)RefusalTexts.Designer.cs">
+    <GenerateResource Sources="Resources\RefusalTexts.resx"
+                      OutputResources="$(IntermediateOutputPath)RefusalTexts.typed.resources"
+                      StronglyTypedLanguage="CSharp"
+                      StronglyTypedNamespace="$(RootNamespace).Resources"
+                      StronglyTypedClassName="RefusalTexts"
+                      StronglyTypedFileName="$(IntermediateOutputPath)RefusalTexts.Designer.cs"
+                      ExecuteAsTool="false">
+      <Output TaskParameter="FilesWritten" ItemName="FileWrites" />
+    </GenerateResource>
+  </Target>
+
 </Project>

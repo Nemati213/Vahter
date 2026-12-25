@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Unknown" xml:space="preserve">
+    <value>Не удалось понять, что это за процесс. На всякий случай «Вахтер» его не трогает.</value>
+  </data>
+  <data name="Kernel" xml:space="preserve">
+    <value>Это часть ядра Windows, а не программа. Закрыть её нельзя.</value>
+  </data>
+  <data name="Critical" xml:space="preserve">
+    <value>Это системный процесс, без него Windows упадёт.</value>
+  </data>
+  <data name="Protected" xml:space="preserve">
+    <value>Windows особо защищает этот процесс, обычно это антивирус. «Вахтер» его не трогает.</value>
+  </data>
+  <data name="Defender" xml:space="preserve">
+    <value>Это защита от вирусов Microsoft Defender. «Вахтер» её не трогает.</value>
+  </data>
+  <data name="WindowsSession" xml:space="preserve">
+    <value>Этот процесс отвечает за вход в Windows и экран. Без него пропадёт изображение или компьютер перезагрузится.</value>
+  </data>
+  <data name="ServiceHost" xml:space="preserve">
+    <value>Внутри работают службы Windows. Закрыть процесс нельзя, но можно остановить отдельную службу.</value>
+  </data>
+  <data name="Service" xml:space="preserve">
+    <value>Это служба. Её нужно останавливать как службу, иначе она сломается или запустится снова.</value>
+  </data>
+  <data name="OtherSession" xml:space="preserve">
+    <value>Это программа другого пользователя. У него могут пропасть данные.</value>
+  </data>
+  <data name="Shell" xml:space="preserve">
+    <value>Это часть Windows. Если её закрыть, на время пропадут меню, звук или окна, обычно она запускается снова. Если заморозить, окна перестанут отвечать, и разморозить её будет трудно.</value>
+  </data>
+  <data name="VirtualMachine" xml:space="preserve">
+    <value>Это память виртуальной машины или WSL. Выключите её в её программе, иначе данные внутри могут пропасть.</value>
+  </data>
+  <data name="Impostor" xml:space="preserve">
+    <value>Называется как системный процесс, но лежит в другой папке. Возможно, это подделка. Проверьте компьютер через Microsoft Defender.</value>
+  </data>
+  <data name="Self" xml:space="preserve">
+    <value>Это сам «Вахтер». Чтобы закрыть его, выберите «Выход» в меню.</value>
+  </data>
+  <data name="Explorer" xml:space="preserve">
+    <value>Это Проводник. Если его закрыть, пропадут панель задач, рабочий стол и окна папок. Обычно они возвращаются сами.</value>
+  </data>
+  <data name="ExplorerTree" xml:space="preserve">
+    <value>Проводник запустил почти все ваши программы. Закрыть его вместе с ними нельзя, можно только его одного.</value>
+  </data>
+</root>
