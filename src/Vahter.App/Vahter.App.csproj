@@ -4,6 +4,9 @@
     <OutputType>WinExe</OutputType>
     <UseWPF>true</UseWPF>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Окну раз в секунду хватает простой сборки мусора: память здесь важнее скорости -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>false</TieredPGO>
   </PropertyGroup>
 
   <ItemGroup>
@@ -45,5 +48,9 @@
       <Output TaskParameter="FilesWritten" ItemName="FileWrites" />
     </GenerateResource>
   </Target>
+
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="5" />
+  </ItemGroup>
 
 </Project>

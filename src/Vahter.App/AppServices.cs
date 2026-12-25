@@ -1,4 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
+using Vahter.App.Lists;
+using Vahter.App.Shell;
 using Vahter.App.ViewModels;
 
 namespace Vahter.App;
@@ -6,10 +8,19 @@ namespace Vahter.App;
 /// <summary>Единственное место, где собираются зависимости приложения.</summary>
 internal static class AppServices
 {
-    public static ServiceProvider Build()
+    /// <param name="registerPlatform">Регистрирует интерфейсы из Core и текст причины отказа.</param>
+    public static ServiceProvider Build(Action<IServiceCollection> registerPlatform)
     {
         var services = new ServiceCollection();
+        registerPlatform(services);
 
+        services.AddSingleton<IUiThread, DispatcherUiThread>();
+        services.AddSingleton<IconLoader>();
+        services.AddSingleton<IIconLoader>(provider => provider.GetRequiredService<IconLoader>());
+        services.AddSingleton<ContentDialogs>();
+        services.AddSingleton<IDialogs>(provider => provider.GetRequiredService<ContentDialogs>());
+        services.AddSingleton<Notice>();
+        services.AddSingleton<ProcessActions>();
         services.AddSingleton<MainWindowViewModel>();
         services.AddSingleton<MainWindow>();
 

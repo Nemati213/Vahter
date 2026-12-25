@@ -15,7 +15,247 @@
   <data name="AppName" xml:space="preserve">
     <value>Вахтер</value>
   </data>
-  <data name="ProcessListPending" xml:space="preserve">
-    <value>Список процессов появится в следующей версии.</value>
+  <data name="PageProcesses" xml:space="preserve">
+    <value>Процессы</value>
+  </data>
+  <data name="PagePrograms" xml:space="preserve">
+    <value>Программы</value>
+  </data>
+  <data name="SearchPlaceholder" xml:space="preserve">
+    <value>Поиск по имени, пути или PID</value>
+  </data>
+  <data name="SearchEmpty" xml:space="preserve">
+    <value>Ничего не найдено по запросу «{0}»</value>
+  </data>
+  <data name="FirstFramePending" xml:space="preserve">
+    <value>Собираю список процессов…</value>
+  </data>
+  <data name="ColumnName" xml:space="preserve">
+    <value>Имя</value>
+  </data>
+  <data name="ColumnCpu" xml:space="preserve">
+    <value>ЦП</value>
+  </data>
+  <data name="ColumnResident" xml:space="preserve">
+    <value>В оперативке</value>
+  </data>
+  <data name="ColumnCommitted" xml:space="preserve">
+    <value>Выделено</value>
+  </data>
+  <data name="ColumnIo" xml:space="preserve">
+    <value>Ввод-вывод</value>
+  </data>
+  <data name="ColumnPid" xml:space="preserve">
+    <value>PID</value>
+  </data>
+  <data name="ColumnState" xml:space="preserve">
+    <value>Состояние</value>
+  </data>
+  <data name="ColumnPath" xml:space="preserve">
+    <value>Путь</value>
+  </data>
+  <data name="ColumnCount" xml:space="preserve">
+    <value>Процессов</value>
+  </data>
+  <data name="TipResident" xml:space="preserve">
+    <value>Сколько памяти занято прямо сейчас. Примерно столько освободится, если закрыть программу</value>
+  </data>
+  <data name="TipCommitted" xml:space="preserve">
+    <value>Сколько памяти Windows обещала программе. Часть может лежать на диске в файле подкачки. Когда общий предел исчерпан, программы падают, даже если оперативка свободна</value>
+  </data>
+  <data name="TipIo" xml:space="preserve">
+    <value>Чтение и запись всех видов: диск, сеть и обмен с другими программами</value>
+  </data>
+  <data name="Kill" xml:space="preserve">
+    <value>Закрыть</value>
+  </data>
+  <data name="KillTree" xml:space="preserve">
+    <value>Закрыть дерево</value>
+  </data>
+  <data name="Suspend" xml:space="preserve">
+    <value>Заморозить</value>
+  </data>
+  <data name="Resume" xml:space="preserve">
+    <value>Разморозить</value>
+  </data>
+  <data name="Priority" xml:space="preserve">
+    <value>Приоритет</value>
+  </data>
+  <data name="ShowInTree" xml:space="preserve">
+    <value>Показать в процессах</value>
+  </data>
+  <data name="Show" xml:space="preserve">
+    <value>Показать</value>
+  </data>
+  <data name="Cancel" xml:space="preserve">
+    <value>Отмена</value>
+  </data>
+  <data name="PriorityIdle" xml:space="preserve">
+    <value>Низкий</value>
+  </data>
+  <data name="PriorityBelowNormal" xml:space="preserve">
+    <value>Ниже обычного</value>
+  </data>
+  <data name="PriorityNormal" xml:space="preserve">
+    <value>Обычный</value>
+  </data>
+  <data name="PriorityAboveNormal" xml:space="preserve">
+    <value>Выше обычного</value>
+  </data>
+  <data name="PriorityHigh" xml:space="preserve">
+    <value>Высокий</value>
+  </data>
+  <data name="StateFrozen" xml:space="preserve">
+    <value>Заморожен</value>
+  </data>
+  <data name="StateSuspended" xml:space="preserve">
+    <value>Приостановлен</value>
+  </data>
+  <data name="StateOrphan" xml:space="preserve">
+    <value>Родитель завершён</value>
+  </data>
+  <data name="NameWithCount" xml:space="preserve">
+    <value>{0} ({1})</value>
+  </data>
+  <data name="UnknownValue" xml:space="preserve">
+    <value>—</value>
+  </data>
+  <data name="NoAccess" xml:space="preserve">
+    <value>нет доступа</value>
+  </data>
+  <data name="UnitPercent" xml:space="preserve">
+    <value>{0}%</value>
+  </data>
+  <data name="UnitMegabytes" xml:space="preserve">
+    <value>{0} МБ</value>
+  </data>
+  <data name="UnitGigabytes" xml:space="preserve">
+    <value>{0} ГБ</value>
+  </data>
+  <data name="UnitKilobytesPerSecond" xml:space="preserve">
+    <value>{0} КБ/с</value>
+  </data>
+  <data name="UnitMegabytesPerSecond" xml:space="preserve">
+    <value>{0} МБ/с</value>
+  </data>
+  <data name="ProcessesOne" xml:space="preserve">
+    <value>{0} процесс</value>
+  </data>
+  <data name="ProcessesFew" xml:space="preserve">
+    <value>{0} процесса</value>
+  </data>
+  <data name="ProcessesMany" xml:space="preserve">
+    <value>{0} процессов</value>
+  </data>
+  <data name="RowLevel" xml:space="preserve">
+    <value>уровень {0}</value>
+  </data>
+  <data name="RowExpanded" xml:space="preserve">
+    <value>раскрыто</value>
+  </data>
+  <data name="RowCollapsed" xml:space="preserve">
+    <value>свёрнуто</value>
+  </data>
+  <data name="RowDescendants" xml:space="preserve">
+    <value>дочерних: {0}</value>
+  </data>
+  <data name="MemoryPhysical" xml:space="preserve">
+    <value>Оперативка</value>
+  </data>
+  <data name="MemoryCommit" xml:space="preserve">
+    <value>Предел выделения</value>
+  </data>
+  <data name="MemoryUsed" xml:space="preserve">
+    <value>{0} из {1}</value>
+  </data>
+  <data name="PressurePhysical" xml:space="preserve">
+    <value>Оперативка заканчивается: свободно {0}. Больше всего занимают: {1}</value>
+  </data>
+  <data name="PressureCommit" xml:space="preserve">
+    <value>Windows почти исчерпала предел выделения: осталось {0}. Программы могут начать падать. Больше всего выделено: {1}</value>
+  </data>
+  <data name="FrozenLeft" xml:space="preserve">
+    <value>Остались замороженные процессы: {0}</value>
+  </data>
+  <data name="KillTitle" xml:space="preserve">
+    <value>Закрыть {0} (PID {1})?</value>
+  </data>
+  <data name="KillMessage" xml:space="preserve">
+    <value>Несохранённые данные пропадут.</value>
+  </data>
+  <data name="KillDone" xml:space="preserve">
+    <value>Закрыт {0}</value>
+  </data>
+  <data name="KillFailed" xml:space="preserve">
+    <value>Не удалось закрыть {0}: Windows не дала это сделать</value>
+  </data>
+  <data name="KillTreeTitle" xml:space="preserve">
+    <value>Закрыть {0} и всё, что он запустил?</value>
+  </data>
+  <data name="KillTreeMessage" xml:space="preserve">
+    <value>Закроется {0}. Несохранённые данные во всех пропадут.</value>
+  </data>
+  <data name="KillTreeSkipped" xml:space="preserve">
+    <value>Будет пропущено: {0}. «Вахтер» их не тронет.</value>
+  </data>
+  <data name="KillTreeButton" xml:space="preserve">
+    <value>Закрыть {0}</value>
+  </data>
+  <data name="KillTreeItemSkipped" xml:space="preserve">
+    <value>{0} (PID {1}): пропустить. {2}</value>
+  </data>
+  <data name="KillTreeItem" xml:space="preserve">
+    <value>{0} (PID {1})</value>
+  </data>
+  <data name="KillTreeNothing" xml:space="preserve">
+    <value>Закрывать нечего: все процессы этого дерева защищены</value>
+  </data>
+  <data name="KillTreeDone" xml:space="preserve">
+    <value>Закрыто {0}</value>
+  </data>
+  <data name="KillTreePartly" xml:space="preserve">
+    <value>Закрыто {0}. Не закрыты: {1}</value>
+  </data>
+  <data name="SuspendTitle" xml:space="preserve">
+    <value>Заморозить {0}?</value>
+  </data>
+  <data name="SuspendMessage" xml:space="preserve">
+    <value>Программа перестанет отвечать, пока вы её не разморозите. Память не освободится.</value>
+  </data>
+  <data name="SuspendDone" xml:space="preserve">
+    <value>Заморожен {0}</value>
+  </data>
+  <data name="SuspendFailed" xml:space="preserve">
+    <value>Не удалось заморозить {0}: Windows не дала это сделать</value>
+  </data>
+  <data name="ResumeDone" xml:space="preserve">
+    <value>Разморожен {0}</value>
+  </data>
+  <data name="ResumeFailed" xml:space="preserve">
+    <value>Не удалось разморозить {0}: Windows не дала это сделать</value>
+  </data>
+  <data name="PriorityDone" xml:space="preserve">
+    <value>Приоритет изменён: {0}</value>
+  </data>
+  <data name="PriorityFailed" xml:space="preserve">
+    <value>Не удалось сменить приоритет {0}: Windows не дала это сделать</value>
+  </data>
+  <data name="ConfirmTitle" xml:space="preserve">
+    <value>{0}: нужно подтверждение</value>
+  </data>
+  <data name="ConfirmAnyway" xml:space="preserve">
+    <value>Всё равно продолжить</value>
+  </data>
+  <data name="Refused" xml:space="preserve">
+    <value>{0}: действие запрещено. {1}</value>
+  </data>
+  <data name="AlreadyExited" xml:space="preserve">
+    <value>{0}: процесс уже завершился</value>
+  </data>
+  <data name="AccessDenied" xml:space="preserve">
+    <value>{0}: нужны права администратора</value>
+  </data>
+  <data name="CaptureFailed" xml:space="preserve">
+    <value>Не удалось собрать список процессов. На экране прошлые данные, попытка повторится сама</value>
   </data>
 </root>
