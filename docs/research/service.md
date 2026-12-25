@@ -4,7 +4,7 @@
 - **[П]** проверено: по исходникам или документации, либо опытом на этой машине (Windows 11, без прав администратора, только свои процессы).
 - **[Н]** не проверено: предположение или знание по памяти. Проверить до кода.
 
-Фрагменты C# не компилировались. Пробы не сохранены.
+Фрагменты C# не компилировались. Пробы не сохранены. Задача 1 (раздел 6) сделана: где код в `Core/Ipc` и `Core/History` расходится с этим файлом, верен код.
 
 ## 1. Именованный канал
 
@@ -48,19 +48,19 @@ var pipe = new NamedPipeServerStream(PipeDirection.InOut, isAsync: true, isConne
 ## 2. Протокол
 
 - Кадр: 4 байта длины (little-endian) и JSON UTF-8 с source generation. Живой снимок по каналу не идёт, поэтому двоичный формат не нужен.
-- Запрос до 4 КБ, ответ до 1 МБ. Длину проверять **до** выделения памяти. Глубина JSON до 8, неизвестные поля отклонять. Готовый строгий режим `JsonSerializerOptions.Strict` в .NET 10: [Н].
+- Запрос до 4 КБ, ответ до 1 МБ. Длину проверять **до** выделения памяти. Глубина JSON до 8, неизвестные поля отклонять. Готовый строгий режим .NET 10 подходит и для source generation (`JsonSerializerDefaults.Strict`) [П]. Он пропускает `null` внутри списка и забытое поле у структуры, это ловит `RequestRules`.
 - Первый кадр `Hello` с версией. Не совпала: отказ с понятным текстом.
 - Тайм-ауты: 2 с на `Hello`, 5 с на недочитанный кадр, 5 мин простоя. До 4 подключений. Действия: 5 в секунду, всплеск 20; чтение: 20 в секунду. Числа предварительные [Н].
 - Команды: `Hello`, `GetStatus`, `GetTopConsumers`, `GetProcessHistory`, `GetActions`, `GetMemoryEvents`, `GetUsage`, `ReportFocus` (обе в разделе 7), `Kill`, `KillTree`, `Suspend`, `Resume`, `SetPriority`, `SetAffinity`. Строк для запуска, путей и SQL в запросах нет.
 - Каждое действие несёт `ProcessKey`. Служба сама открывает процесс, сверяет время создания и заново вызывает `ProtectionPolicy`. Для `KillTree` дерево строит служба, список от клиента не принимается.
 
-```csharp
-[JsonPolymorphic(TypeDiscriminatorPropertyName = "cmd")]
-[JsonDerivedType(typeof(HelloRequest), "hello")]
-[JsonDerivedType(typeof(KillRequest), "kill")] // и далее весь закрытый список
-public abstract record ServiceRequest(int Id);
-public sealed record KillRequest(int Id, ProcessKey Key) : ServiceRequest(Id);
-```
+Уточнено при написании кода, список команд прежний:
+- У действий, кроме `Resume`, есть `Confirmed`: политика умеет отвечать «нужно подтверждение», и ответ человека надо передать. Отказ он не снимает.
+- У `GetTopConsumers` есть `By`: процессор, память или диск. Иначе не найти того, кто занял память.
+- Ответы с историей несут пробелы, а время работы ещё и `Omitted`: сколько программ не поместилось.
+- Строк в ответе до 500, точек на графике до 2000. Столько помещается в 1 МБ и с самыми длинными русскими путями [П]. Ответ всё же длиннее: вместо него уходит ошибка `ResponseTooLarge`.
+- Поля отрезка в `ReportFocus` короткие (`from`, `to`, `key`): с длинными именами 30 отрезков не влезают в 4 КБ.
+- По каналу ходит код ошибки, а понятный текст берёт из ресурсов приложение.
 
 ## 3. ETW
 
@@ -152,16 +152,17 @@ CREATE TABLE gap(t_from INTEGER NOT NULL, t_to INTEGER NOT NULL, reason TEXT NOT
 | 10 | Список за день и неделю | `App/Usage/` |
 | 11 | Значок у часов и автозагрузка | `Native/Tray/`, `App/Tray/` |
 
-```csharp
-public interface IProcessEventSource : IAsyncDisposable
-{ IAsyncEnumerable<ProcessEvent> ReadAllAsync(CancellationToken ct); long LostEvents { get; } }
-public interface IHistoryWriter
-{ void Enqueue(SampleBatch batch); Task RecordActionAsync(ActionEntry entry, CancellationToken ct); }
-public interface IHistoryReader
-{ Task<IReadOnlyList<ConsumerRow>> GetTopAsync(TimeRange range, int limit, CancellationToken ct); }
-public interface IServiceClient
-{ Task<ServiceResponse> SendAsync(ServiceRequest request, CancellationToken ct); }
-```
+Задача 1 готова. Кто что реализует:
+
+| № | Интерфейс |
+|---|---|
+| 2 | `IHistoryWriter`, `IHistoryReader`, `IUsageStore` |
+| 3 | `IServiceListener`, `IServiceClient`. Кадры и проверка запроса уже есть: `FrameCodec` |
+| 4 | `IProcessEventSource` |
+| 5 | `IServiceRequestHandler` |
+| 8 | `ISleepLog` |
+
+Для задачи 2: журнал действий хранится как `JournalEntry`, поэтому таблице `action` из раздела 4 не хватает столбцов: правило, код ошибки, параметр. Границы счёта (`UsageProgress`) тоже надо где-то хранить.
 
 Порядок: 1, затем 2, 3, 4, 7, 8, 9 параллельно, затем 5, 6, 10 и 11. Историю от лица приложения (1, 2, 6 и источник по снимкам) можно выпустить без службы.
 
