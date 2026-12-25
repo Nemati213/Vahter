@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Vahter.Core\Vahter.Core.csproj" />
+    <ProjectReference Include="..\..\src\Vahter.Native\Vahter.Native.csproj" />
+    <!-- Подопытный процесс: exe ложится рядом с тестами -->
+    <ProjectReference Include="..\Vahter.TestTarget\Vahter.TestTarget.csproj" />
+  </ItemGroup>
+
+</Project>

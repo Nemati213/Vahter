@@ -1,0 +1,34 @@
+# Сборка
+bin/
+obj/
+artifacts/
+publish/
+TestResults/
+*.binlog
+*_wpftmp.csproj
+
+# Среды разработки
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.DotSettings.user
+
+# Рабочие деревья git
+.worktrees/
+
+# Данные самого приложения
+*.db
+*.db-shm
+*.db-wal
+*.log
+
+# Секреты
+.env
+*.pfx
+*.snk
+
+# Windows
+Thumbs.db
+Desktop.ini

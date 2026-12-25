@@ -1,0 +1,8 @@
+<Project>
+
+  <!-- dotnet test Vahter.slnx: тестовые проекты идут по очереди, иначе они вместе съедают память -->
+  <Target Name="VSTest">
+    <MSBuild Projects="@(ProjectReference)" Targets="VSTest" BuildInParallel="false" />
+  </Target>
+
+</Project>

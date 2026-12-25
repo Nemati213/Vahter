@@ -1,0 +1,12 @@
+# В репозитории и в рабочей папке LF, что бы ни стояло в core.autocrlf:
+# иначе dotnet format ругается на концы строк.
+* text=auto eol=lf
+
+# Windows PowerShell 5.1 ждёт CRLF
+*.ps1 text eol=crlf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+*.png binary
+*.ico binary
+*.db binary

@@ -1,0 +1,32 @@
+using Vahter.Core.Processes;
+
+namespace Vahter.Core.Actions;
+
+/// <summary>Открытый процесс, чья личность проверена. Пока он открыт, его PID никому не достанется.</summary>
+public interface IVerifiedProcess : IDisposable
+{
+    ProcessKey Key { get; }
+
+    ActionResult Terminate();
+
+    /// <summary>Добавляет одну приостановку. Windows их считает.</summary>
+    ActionResult Suspend();
+
+    /// <summary>Снимает одну приостановку.</summary>
+    ActionResult Resume();
+
+    ActionResult SetPriority(ProcessPriority priority);
+
+    /// <summary>Ядра задаются маской в пределах группы процессоров самого процесса.</summary>
+    ActionResult SetAffinity(ulong mask);
+
+    /// <summary>null, если узнать нельзя или приоритет не из нашего списка.</summary>
+    ProcessPriority? GetPriority();
+
+    /// <summary>null, если узнать нельзя.</summary>
+    AffinityInfo? GetAffinity();
+}
+
+/// <param name="ProcessMask">Ядра, разрешённые процессу.</param>
+/// <param name="SystemMask">Ядра, которые есть в системе.</param>
+public readonly record struct AffinityInfo(ulong ProcessMask, ulong SystemMask);

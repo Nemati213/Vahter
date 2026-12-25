@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="WPF-UI" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Vahter.Core\Vahter.Core.csproj" />
+    <ProjectReference Include="..\Vahter.Native\Vahter.Native.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Vahter.App.Tests" />
+  </ItemGroup>
+
+  <!--
+    Класс Strings делается из Strings.resx при каждой сборке, Visual Studio для этого не нужна.
+    Обычный путь (метаданные StronglyTyped* у EmbeddedResource) не годится: WPF компилирует разметку
+    раньше, и XAML не видит класс.
+  -->
+  <ItemGroup>
+    <Compile Include="$(IntermediateOutputPath)Strings.Designer.cs" Visible="false" />
+  </ItemGroup>
+  <Target Name="GenerateStringsClass"
+          BeforeTargets="MarkupCompilePass1;CoreCompile"
+          DependsOnTargets="PrepareForBuild"
+          Inputs="Resources\Strings.resx"
+          Outputs="$(IntermediateOutputPath)Strings.Designer.cs">
+    <GenerateResource Sources="Resources\Strings.resx"
+                      OutputResources="$(IntermediateOutputPath)Strings.typed.resources"
+                      StronglyTypedLanguage="CSharp"
+                      StronglyTypedNamespace="$(RootNamespace).Resources"
+                      StronglyTypedClassName="Strings"
+                      StronglyTypedFileName="$(IntermediateOutputPath)Strings.Designer.cs"
+                      PublicClass="true"
+                      ExecuteAsTool="false">
+      <Output TaskParameter="FilesWritten" ItemName="FileWrites" />
+    </GenerateResource>
+  </Target>
+
+</Project>

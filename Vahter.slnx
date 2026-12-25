@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Vahter.App/Vahter.App.csproj" />
+    <Project Path="src/Vahter.Core/Vahter.Core.csproj" />
+    <Project Path="src/Vahter.Native/Vahter.Native.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Vahter.App.Tests/Vahter.App.Tests.csproj" />
+    <Project Path="tests/Vahter.Core.Tests/Vahter.Core.Tests.csproj" />
+    <Project Path="tests/Vahter.Native.Tests/Vahter.Native.Tests.csproj" />
+    <Project Path="tests/Vahter.TestTarget/Vahter.TestTarget.csproj" />
+  </Folder>
+</Solution>
