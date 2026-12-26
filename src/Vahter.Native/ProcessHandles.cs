@@ -42,6 +42,16 @@ internal static class ProcessHandles
         return identity == OpenStatus.Gone ? OpenStatus.Gone : OpenStatus.Denied;
     }
 
+    /// <summary>Личность того, кто сейчас живёт под этим PID. null, если его нет, он завершился или открыть его не дали.</summary>
+    public static ProcessKey? TryGetKey(int pid)
+    {
+        using var handle = new SafeProcessHandle(
+            (nint)PInvoke.OpenProcess(PROCESS_ACCESS_RIGHTS.PROCESS_QUERY_LIMITED_INFORMATION, false, (uint)pid), ownsHandle: true);
+        return !handle.IsInvalid && TryReadTimes(handle, out var created, out var exited) && !IsExited(handle, exited)
+            ? new ProcessKey(pid, created)
+            : null;
+    }
+
     public static bool HasExited(SafeProcessHandle handle) =>
         !TryReadTimes(handle, out _, out var exited) || IsExited(handle, exited);
 

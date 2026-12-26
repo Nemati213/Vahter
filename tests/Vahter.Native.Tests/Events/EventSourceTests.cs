@@ -3,6 +3,7 @@ using System.ComponentModel;
 using Vahter.Core.History;
 using Vahter.Core.Processes;
 using Vahter.Native.Events;
+using Vahter.Tests.Shared;
 using static Vahter.Native.Tests.Events.KernelProcessEventsTests;
 
 namespace Vahter.Native.Tests.Events;
@@ -14,7 +15,7 @@ public sealed class EventSourceTests : IDisposable
     private static readonly ProcessKey Second = new(20, 2000);
     private static readonly ProcessKey Third = new(30, 3000);
 
-    private readonly ManualTime _time = new();
+    private readonly SteppedTime _time = new();
     private readonly FakeSnapshots _snapshots;
     private readonly FakeTrace _trace = new();
 
@@ -226,7 +227,7 @@ public sealed class EventSourceTests : IDisposable
 
     private EtwEventSource Etw() => new(_trace, _snapshots, FakePath, _time);
 
-    private sealed class FakeSnapshots(ManualTime time) : IProcessSnapshotSource
+    private sealed class FakeSnapshots(SteppedTime time) : IProcessSnapshotSource
     {
         public volatile IReadOnlyList<ProcessKey> Alive = [];
 
@@ -276,83 +277,5 @@ public sealed class EventSourceTests : IDisposable
         }
 
         public void Dispose() => _events.CompleteAdding();
-    }
-
-    /// <summary>Часы, которые идут, только когда их двигает тест.</summary>
-    private sealed class ManualTime : TimeProvider
-    {
-        private static readonly DateTime Start = new(2026, 12, 25, 10, 0, 0, DateTimeKind.Utc);
-
-        private readonly Lock _gate = new();
-        private readonly List<Timer> _timers = [];
-        private long _elapsed;
-
-        public DateTime Now => Start.AddTicks(Interlocked.Read(ref _elapsed));
-
-        public override DateTimeOffset GetUtcNow() => Now;
-
-        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
-        {
-            var timer = new Timer(this, () => callback(state), period);
-            timer.Change(dueTime, period);
-            return timer;
-        }
-
-        /// <summary>Ждёт, пока кто-нибудь заведёт таймер, и доводит часы до его срока.</summary>
-        public void Advance(TimeSpan time)
-        {
-            Assert.True(SpinWait.SpinUntil(() => { lock (_gate) return _timers.Count > 0; }, TimeSpan.FromSeconds(30)));
-            Timer[] due;
-            lock (_gate)
-            {
-                Interlocked.Add(ref _elapsed, time.Ticks);
-                due = [.. _timers.Where(x => x.Due <= _elapsed)];
-                foreach (var timer in due)
-                    timer.Next();
-            }
-
-            foreach (var timer in due)
-                timer.Fire();
-        }
-
-        private sealed class Timer(ManualTime time, Action callback, TimeSpan period) : ITimer
-        {
-            public long Due { get; private set; }
-
-            public void Fire() => callback();
-
-            public void Next()
-            {
-                if (period == Timeout.InfiniteTimeSpan)
-                    time._timers.Remove(this);
-                else
-                    Due += period.Ticks;
-            }
-
-            public bool Change(TimeSpan dueTime, TimeSpan newPeriod)
-            {
-                lock (time._gate)
-                {
-                    time._timers.Remove(this);
-                    if (dueTime == Timeout.InfiniteTimeSpan)
-                        return true;
-                    Due = time._elapsed + dueTime.Ticks;
-                    time._timers.Add(this);
-                    return true;
-                }
-            }
-
-            public void Dispose()
-            {
-                lock (time._gate)
-                    time._timers.Remove(this);
-            }
-
-            public ValueTask DisposeAsync()
-            {
-                Dispose();
-                return ValueTask.CompletedTask;
-            }
-        }
     }
 }

@@ -5,6 +5,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="..\Shared\SteppedTime.cs" Link="SteppedTime.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\Vahter.App\Vahter.App.csproj" />
   </ItemGroup>
 
