@@ -8,7 +8,11 @@
     <ApplicationIcon>Vahter.ico</ApplicationIcon>
     <!-- Окну раз в секунду хватает простой сборки мусора: память здесь важнее скорости -->
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
-    <TieredPGO>false</TieredPGO>
+    <!--
+      Каждый метод компилируется один раз. Иначе среда делает это дважды, и после обхода страниц остаётся
+      на 10-15 МБ больше. Замеры: docs/research/testing.md, раздел 1
+    -->
+    <TieredCompilation>false</TieredCompilation>
   </PropertyGroup>
 
   <ItemGroup>
