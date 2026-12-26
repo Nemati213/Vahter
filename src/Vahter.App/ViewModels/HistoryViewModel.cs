@@ -129,9 +129,12 @@ public sealed partial class HistoryViewModel : ServicePageViewModel
     {
         Restart(ref _picking);
         var cancelled = _picking.Token;
+
+        // Отсчёт идёт от выбора строки, а не с того мига, когда освободится фоновый поток
+        var delay = Task.Delay(PickDelay, Time, cancelled);
         _ = Task.Run(async () =>
         {
-            await Task.Delay(PickDelay, Time, cancelled).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            await delay.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             if (cancelled.IsCancellationRequested)
                 return;
 
