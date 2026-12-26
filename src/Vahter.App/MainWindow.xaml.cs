@@ -4,6 +4,7 @@ using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Vahter.App.Lists;
@@ -24,6 +25,7 @@ public partial class MainWindow : FluentWindow
     private readonly RowFocus _programFocus;
     private readonly TaskbarAlert _alert;
     private readonly TrayPresence _tray;
+    private bool _hasStarted;
     private bool _isHiding;
 
     // Выбран «Выход», а не крестик
@@ -59,6 +61,15 @@ public partial class MainWindow : FluentWindow
         // Обе страницы начинают с одного порядка
         MarkSort(ProcessList);
         MarkSort(ProgramList);
+    }
+
+    /// <summary>Запуск вместе с Windows: сразу к часам, окна на экране нет.</summary>
+    public void StartHidden()
+    {
+        // Без окна Windows не работают смена темы и диалог перед выходом
+        new WindowInteropHelper(this).EnsureHandle();
+        Start();
+        UpdateActive();
     }
 
     /// <summary>Показать окно поверх остальных: щёлкнули по значку или попробовали запустить Vahter ещё раз.</summary>
@@ -152,6 +163,16 @@ public partial class MainWindow : FluentWindow
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         ButtonNames.Apply(this);
+        Start();
+    }
+
+    /// <summary>Окно, которое начало у часов, загрузится позже, а работа уже идёт.</summary>
+    private void Start()
+    {
+        if (_hasStarted)
+            return;
+
+        _hasStarted = true;
         _model.Start();
         _tray.Start();
     }

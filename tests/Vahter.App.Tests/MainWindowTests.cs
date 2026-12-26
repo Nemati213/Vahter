@@ -13,6 +13,7 @@ using Vahter.App.Resources;
 using Vahter.App.Shell;
 using Vahter.App.ViewModels;
 using Vahter.Core.Actions;
+using Vahter.Core.Desktop;
 using Vahter.Core.Ipc;
 using Vahter.Core.Memory;
 using Vahter.Core.Monitoring;
@@ -95,7 +96,7 @@ public sealed class MainWindowTests
 
         ConfirmKill(platform, window, model);
         ChooseCores(platform, window, model);
-        LiveInTheTray(platform, window);
+        LiveInTheTray(platform, window, model);
         CloseWithFrozen(platform, window);
         Assert.Empty(errors.Messages);
     }
@@ -348,7 +349,7 @@ public sealed class MainWindowTests
     }
 
     /// <summary>Крестик убирает окно к часам, щелчок по значку возвращает, а «Выход» закрывает, но сначала спрашивает о замороженных.</summary>
-    private static void LiveInTheTray(FakePlatform platform, MainWindow window)
+    private static void LiveInTheTray(FakePlatform platform, MainWindow window, MainWindowViewModel model)
     {
         platform.Tray.IsAvailable = true;
         platform.Tray.Vanish();
@@ -392,6 +393,17 @@ public sealed class MainWindowTests
         Settle();
         Assert.True(window.IsVisible);
         platform.Frozen.Clear();
+
+        // Настройки читаются при открытии страницы
+        platform.Autostart.State = AutostartState.BlockedInWindows;
+        model.PageIndex = 4;
+        Settle();
+        window.UpdateLayout();
+        Assert.True(model.Settings.IsAutostart);
+        Assert.Equal("Настройки", window.TitleText.Text);
+        Assert.False(window.ProcessList.IsVisible);
+        Assert.Empty(platform.Autostart.Asked);
+        model.PageIndex = 0;
 
         // Дальше значка снова нет, и крестик закрывает окно, как раньше
         platform.Tray.Dispose();

@@ -633,6 +633,27 @@
   <data name="TipShare" xml:space="preserve">
     <value>Вся ширина это самое долгое известное время за этот период. Тёмная часть: окно активно, светлая: просто запущена</value>
   </data>
+  <data name="PageSettings" xml:space="preserve">
+    <value>Настройки</value>
+  </data>
+  <data name="SettingsAutostart" xml:space="preserve">
+    <value>Запускать вместе с Windows</value>
+  </data>
+  <data name="SettingsAutostartAbout" xml:space="preserve">
+    <value>Vahter откроется сразу у часов, без окна. Пока он не запущен, служба не знает, какое окно активно</value>
+  </data>
+  <data name="SettingsTray" xml:space="preserve">
+    <value>Крестик убирает окно к часам, а Vahter продолжает работать. Закрыть его совсем: правой кнопкой по значку, «Выход»</value>
+  </data>
+  <data name="AutostartBlocked" xml:space="preserve">
+    <value>Здесь включено, но в самой Windows выключено, поэтому Vahter с ней не запустится. Включить можно там же: «Диспетчер задач», «Автозагрузка приложений»</value>
+  </data>
+  <data name="AutostartAnotherCopy" xml:space="preserve">
+    <value>Сейчас вместе с Windows запускается Vahter из другой папки. Поставьте флажок, чтобы запускался этот</value>
+  </data>
+  <data name="AutostartFailed" xml:space="preserve">
+    <value>Windows не дала изменить автозагрузку</value>
+  </data>
   <data name="TrayOpen" xml:space="preserve">
     <value>Открыть</value>
   </data>

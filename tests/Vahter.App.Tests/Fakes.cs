@@ -163,6 +163,26 @@ internal sealed class FakeTray : ITrayIcon
     public void Dispose() => IsShown = false;
 }
 
+internal sealed class FakeAutostart : IAutostart
+{
+    public AutostartState State { get; set; }
+
+    public bool IsRefused { get; set; }
+
+    public List<bool> Asked { get; } = [];
+
+    public AutostartState Read() => State;
+
+    public bool TrySet(bool isOn)
+    {
+        Asked.Add(isOn);
+        if (IsRefused)
+            return false;
+        State = isOn ? AutostartState.On : AutostartState.Off;
+        return true;
+    }
+}
+
 internal sealed class FakeSettings : IAppSettings
 {
     public bool IsTrayExplained { get; set; }
@@ -249,6 +269,8 @@ internal sealed class FakePlatform
 
     public FakeTray Tray { get; } = new();
 
+    public FakeAutostart Autostart { get; } = new();
+
     public FakeSettings Settings { get; } = new();
 
     public void Register(IServiceCollection services)
@@ -260,6 +282,7 @@ internal sealed class FakePlatform
         services.AddSingleton<IProcessAccess>(this);
         services.AddSingleton<IServiceClient>(Service);
         services.AddSingleton<ITrayIcon>(Tray);
+        services.AddSingleton<IAutostart>(Autostart);
         services.AddSingleton<IAppSettings>(Settings);
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<Func<RefusalReason, string>>(_ => reason => $"<{reason}>");

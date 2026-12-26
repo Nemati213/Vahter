@@ -76,6 +76,7 @@ internal static class PlatformServices
             provider.GetRequiredService<TimeProvider>()));
 
         services.AddSingleton<ITrayIcon>(_ => new TrayIcon());
+        services.AddSingleton<IAutostart>(_ => new RunKeyAutostart(Environment.ProcessPath!));
         services.AddSingleton<IAppSettings>(_ => new JsonAppSettings(GetDataFile(dataFolder, "settings.json")));
 
         services.AddSingleton<Func<RefusalReason, string>>(_ => RefusalText.For);

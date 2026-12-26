@@ -26,6 +26,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private const int ProgramsPage = 1;
     private const int HistoryPage = 2;
     private const int UsagePage = 3;
+    private const int SettingsPage = 4;
     private const long HoldMilliseconds = 3000;
 
     // Кадры приходят раз в секунду или в пять, поэтому между чистками всегда меньше минуты
@@ -79,6 +80,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         ProcessActions actions,
         HistoryViewModel history,
         UsageViewModel usage,
+        SettingsViewModel settings,
         IIconLoader icons,
         Notice notice,
         IUiThread ui,
@@ -92,6 +94,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _time = time;
         History = history;
         Usage = usage;
+        Settings = settings;
         Notice = notice;
         Memory = new MemoryViewModel(time);
         _layout = new ProcessTreeLayout(PathOf, key => _frozen.Contains(key));
@@ -128,6 +131,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public UsageViewModel Usage { get; }
 
+    public SettingsViewModel Settings { get; }
+
     public Notice Notice { get; }
 
     public Notice Leftovers { get; } = new();
@@ -140,12 +145,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public SortOrder CurrentSort => IsProgramsPage ? _programSort : _query.Sort;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsListPage), nameof(IsProcessesPage), nameof(IsProgramsPage), nameof(IsHistoryPage), nameof(IsUsagePage), nameof(PageTitle))]
+    [NotifyPropertyChangedFor(nameof(IsListPage), nameof(IsProcessesPage), nameof(IsProgramsPage), nameof(IsHistoryPage), nameof(IsUsagePage), nameof(IsSettingsPage), nameof(PageTitle))]
     public partial int PageIndex { get; set; }
 
     public bool HasSelection => Selected is not null;
 
-    /// <summary>Страница со списком живых процессов, а не с историей.</summary>
+    /// <summary>Страница со списком живых процессов.</summary>
     public bool IsListPage => !HasNoList(PageIndex);
 
     public bool IsProcessesPage => IsListPage && !IsProgramsPage;
@@ -156,11 +161,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public bool IsUsagePage => PageIndex == UsagePage;
 
+    public bool IsSettingsPage => PageIndex == SettingsPage;
+
     public string PageTitle => PageIndex switch
     {
         ProgramsPage => Strings.PagePrograms,
         HistoryPage => Strings.PageHistory,
         UsagePage => Strings.PageUsage,
+        SettingsPage => Strings.PageSettings,
         _ => Strings.PageProcesses,
     };
 
@@ -192,7 +200,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         _isActive = isActive;
         _monitor.SetInterval(isActive ? ActiveInterval : HiddenInterval);
-        ShowServicePages();
+        ShowOtherPages();
         if (isActive)
         {
             _pump.Request();
@@ -337,12 +345,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             await _actions.ResumeAsync(process.Key, process.ImageName);
     }
 
-    private static bool HasNoList(int page) => page is HistoryPage or UsagePage;
+    private static bool HasNoList(int page) => page is HistoryPage or UsagePage or SettingsPage;
 
-    private void ShowServicePages()
+    /// <summary>Страницы, которые спрашивают службу или реестр, только пока они на экране.</summary>
+    private void ShowOtherPages()
     {
         History.SetShown(_isActive && IsHistoryPage);
         Usage.SetShown(_isActive && IsUsagePage);
+        if (_isActive && IsSettingsPage)
+            Settings.Refresh();
     }
 
     private string? PathOf(ProcessKey key) => _describer.Describe(key).ImagePath;
@@ -359,7 +370,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     partial void OnPageIndexChanged(int value)
     {
         _shownPage = value;
-        ShowServicePages();
+        ShowOtherPages();
         KillCommand.NotifyCanExecuteChanged();
         KillTreeCommand.NotifyCanExecuteChanged();
         ToggleFreezeCommand.NotifyCanExecuteChanged();

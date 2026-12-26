@@ -19,10 +19,11 @@ public partial class App : Application
         base.OnStartup(e);
 
         // До служб: второй экземпляр не должен открыть журнал и список замороженных
-        var start = SingleInstance.TryStart("Vahter.App", TimeSpan.FromSeconds(6), out _instance);
+        var isFromWindows = e.Args.Contains(IAutostart.TrayOption);
+        var start = SingleInstance.TryStart("Vahter.App", TimeSpan.FromSeconds(6), out _instance, isQuiet: isFromWindows);
         if (_instance is null)
         {
-            if (start == StartOutcome.Unreachable)
+            if (start == StartOutcome.Unreachable && !isFromWindows)
                 MessageBox.Show(Strings.AlreadyRunning, Strings.AppName, MessageBoxButton.OK, MessageBoxImage.Information);
             Shutdown();
             return;
@@ -36,7 +37,10 @@ public partial class App : Application
         SystemTheme.Apply();
         var window = _services.GetRequiredService<MainWindow>();
         MainWindow = window;
-        window.Show();
+        if (isFromWindows)
+            window.StartHidden();
+        else
+            window.Show();
         _services.GetRequiredService<FocusReporter>().Start();
         _instance.OnShowRequested(() => Dispatcher.BeginInvoke(window.BringToFront));
     }

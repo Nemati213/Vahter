@@ -29,6 +29,26 @@ public sealed class SingleInstanceTests
     }
 
     [Fact]
+    public void Start_with_windows_does_not_disturb_the_open_window()
+    {
+        using var shown = new SemaphoreSlim(0);
+        Assert.Equal(StartOutcome.First, Start(TimeSpan.Zero, out var first));
+        first!.OnShowRequested(() => shown.Release());
+
+        var outcome = StartOutcome.First;
+        var second = new Thread(() => outcome = SingleInstance.TryStart(_name, TimeSpan.Zero, out _, isQuiet: true));
+        second.Start();
+        Assert.True(second.Join(Limit));
+        Assert.Equal(StartOutcome.Unreachable, outcome);
+
+        // Обычный запуск после него слышен как прежде, и просьба одна
+        Assert.Equal(StartOutcome.ShownByFirst, StartElsewhere(Limit));
+        Assert.True(shown.Wait(Limit, TestContext.Current.CancellationToken));
+        Assert.Equal(0, shown.CurrentCount);
+        first.Dispose();
+    }
+
+    [Fact]
     public void Start_during_the_exit_of_the_first_waits_for_it()
     {
         Assert.Equal(StartOutcome.First, Start(TimeSpan.Zero, out var first));

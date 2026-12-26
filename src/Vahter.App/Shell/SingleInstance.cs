@@ -33,16 +33,17 @@ internal sealed class SingleInstance : IDisposable
     /// <param name="name">Общее имя для всех экземпляров.</param>
     /// <param name="patience">Сколько ждать прошлый экземпляр, если он как раз закрывается.</param>
     /// <param name="instance">Держать до самого конца работы.</param>
-    public static StartOutcome TryStart(string name, TimeSpan patience, out SingleInstance? instance)
+    /// <param name="isQuiet">Запустил не человек, а Windows: уже открытый Vahter ничего показывать не должен.</param>
+    public static StartOutcome TryStart(string name, TimeSpan patience, out SingleInstance? instance, bool isQuiet = false)
     {
         instance = null;
         if (!TryOpenMutex($@"Local\{name}", out var mutex))
-            return TryAskToShow(name) ? StartOutcome.ShownByFirst : StartOutcome.Unreachable;
+            return !isQuiet && TryAskToShow(name) ? StartOutcome.ShownByFirst : StartOutcome.Unreachable;
 
         // Сначала просьба, и только без ответа ожидание: событие исчезает раньше мьютекса, когда первый уже выходит
         if (!TryTake(mutex, TimeSpan.Zero))
         {
-            var isAsked = TryAskToShow(name);
+            var isAsked = !isQuiet && TryAskToShow(name);
             if (isAsked || !TryTake(mutex, patience))
             {
                 mutex.Dispose();

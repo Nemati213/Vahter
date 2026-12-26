@@ -4,17 +4,11 @@
              xmlns:res="clr-namespace:Vahter.App.Resources"
              Width="480">
     <UserControl.Resources>
-        <ResourceDictionary>
-            <ResourceDictionary.MergedDictionaries>
-                <!-- Не в App.xaml: флажки есть только здесь, и память они занимают, только когда диалог открыт -->
-                <ResourceDictionary Source="pack://application:,,,/Wpf.Ui;component/Controls/CheckBox/CheckBox.xaml" />
-            </ResourceDictionary.MergedDictionaries>
-            <Style x:Key="CoreBox" BasedOn="{StaticResource DefaultCheckBoxStyle}" TargetType="CheckBox">
-                <Setter Property="Cursor" Value="Arrow" />
-                <Setter Property="MinWidth" Value="0" />
-                <Setter Property="Padding" Value="0,5,8,6" />
-            </Style>
-        </ResourceDictionary>
+        <Style x:Key="CoreBox" BasedOn="{StaticResource DefaultCheckBoxStyle}" TargetType="CheckBox">
+            <Setter Property="Cursor" Value="Arrow" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="Padding" Value="0,5,8,6" />
+        </Style>
     </UserControl.Resources>
     <StackPanel>
         <TextBlock Text="{x:Static res:Strings.CoresMessage}" TextWrapping="Wrap" />

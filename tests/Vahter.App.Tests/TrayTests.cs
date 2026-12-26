@@ -1,5 +1,7 @@
 using System.IO;
+using Vahter.App.Resources;
 using Vahter.App.Shell;
+using Vahter.App.ViewModels;
 using Vahter.Core.Desktop;
 using Vahter.Tests.Shared;
 
@@ -119,6 +121,44 @@ public sealed class TrayTests : IDisposable
         {
             folder.Delete(recursive: true);
         }
+    }
+
+    [Fact]
+    public void Autostart_changes_only_by_hand()
+    {
+        var autostart = new FakeAutostart();
+        var notice = new Notice();
+        var settings = new SettingsViewModel(autostart, notice);
+        settings.Refresh();
+        Assert.False(settings.IsAutostart);
+        Assert.Empty(autostart.Asked);
+
+        settings.IsAutostart = true;
+        Assert.Equal([true], autostart.Asked);
+        Assert.Equal("", settings.AutostartNote);
+
+        // Выключили в «Диспетчере задач»: флажок стоит, а рядом сказано, почему он не работает
+        autostart.State = AutostartState.BlockedInWindows;
+        settings.Refresh();
+        Assert.True(settings.IsAutostart);
+        Assert.Equal(Strings.AutostartBlocked, settings.AutostartNote);
+        Assert.Equal([true], autostart.Asked);
+
+        autostart.State = AutostartState.AnotherCopy;
+        settings.Refresh();
+        Assert.False(settings.IsAutostart);
+        Assert.Equal(Strings.AutostartAnotherCopy, settings.AutostartNote);
+        Assert.False(notice.IsOpen);
+    }
+
+    [Fact]
+    public void Refused_autostart_does_not_pretend_to_be_on()
+    {
+        var notice = new Notice();
+        var settings = new SettingsViewModel(new FakeAutostart { IsRefused = true }, notice) { IsAutostart = true };
+
+        Assert.False(settings.IsAutostart);
+        Assert.Equal(Strings.AutostartFailed, notice.Message);
     }
 
     private void Retry(int times)

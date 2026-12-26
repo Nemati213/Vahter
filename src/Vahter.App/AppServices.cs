@@ -25,6 +25,7 @@ internal static class AppServices
         services.AddSingleton<TrayPresence>();
         services.AddSingleton<HistoryViewModel>();
         services.AddSingleton<UsageViewModel>();
+        services.AddSingleton<SettingsViewModel>();
         services.AddSingleton<MainWindowViewModel>();
         services.AddSingleton<MainWindow>();
 
