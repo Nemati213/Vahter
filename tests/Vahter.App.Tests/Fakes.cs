@@ -5,6 +5,7 @@ using Vahter.App.Lists;
 using Vahter.App.Shell;
 using Vahter.App.ViewModels;
 using Vahter.Core.Actions;
+using Vahter.Core.Ipc;
 using Vahter.Core.Monitoring;
 using Vahter.Core.Processes;
 using Vahter.Core.Protection;
@@ -187,6 +188,8 @@ internal sealed class FakePlatform
 
     public MonitorFrame? LastFrame { get; private set; }
 
+    public DemoService Service { get; } = new();
+
     public void Register(IServiceCollection services)
     {
         services.AddSingleton<IProcessMonitor>(this);
@@ -194,6 +197,7 @@ internal sealed class FakePlatform
         services.AddSingleton<IProcessDescriber>(this);
         services.AddSingleton<ISuspendedProcessStore>(this);
         services.AddSingleton<IProcessAccess>(this);
+        services.AddSingleton<IServiceClient>(Service);
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<Func<RefusalReason, string>>(_ => reason => $"<{reason}>");
     }

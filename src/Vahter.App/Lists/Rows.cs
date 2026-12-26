@@ -17,8 +17,8 @@ public interface IIconLoader
     void Load(string path, Action<ImageSource> ready);
 }
 
-/// <summary>Общие ячейки обеих страниц. Сообщает об изменении, только если изменился видимый текст.</summary>
-public abstract class MetricsRow(IIconLoader icons) : ObservableObject
+/// <summary>Имя и значок: они есть у строки любого списка.</summary>
+public abstract class IconRow(IIconLoader icons) : ObservableObject
 {
     // Каким размером просили значок. 0 значит ещё не просили
     private int _iconSize;
@@ -26,17 +26,6 @@ public abstract class MetricsRow(IIconLoader icons) : ObservableObject
     public string? Path { get; protected set; }
 
     public string NameText { get; protected set => SetProperty(ref field, value); } = "";
-
-    public string CpuText { get; private set => SetProperty(ref field, value); } = "";
-
-    /// <summary>Густота подсветки ячейки процессора.</summary>
-    public double CpuTint { get; private set => SetProperty(ref field, value); }
-
-    public string ResidentText { get; private set => SetProperty(ref field, value); } = "";
-
-    public string CommittedText { get; private set => SetProperty(ref field, value); } = "";
-
-    public string IoText { get; private set => SetProperty(ref field, value); } = "";
 
     /// <summary>Для диктора. Чисел здесь нет, иначе он говорил бы каждую секунду.</summary>
     public string SpokenName { get; protected set => SetProperty(ref field, value); } = "";
@@ -57,6 +46,28 @@ public abstract class MetricsRow(IIconLoader icons) : ObservableObject
         private set => SetProperty(ref field, value);
     }
 
+    /// <summary>Окно могло переехать на экран с другим масштабом.</summary>
+    protected void RefreshIcon()
+    {
+        if (_iconSize != 0 && _iconSize != icons.PixelSize)
+            OnPropertyChanged(nameof(Icon));
+    }
+}
+
+/// <summary>Общие ячейки «Процессов» и «Программ». Сообщает об изменении, только если изменился видимый текст.</summary>
+public abstract class MetricsRow(IIconLoader icons) : IconRow(icons)
+{
+    public string CpuText { get; private set => SetProperty(ref field, value); } = "";
+
+    /// <summary>Густота подсветки ячейки процессора.</summary>
+    public double CpuTint { get; private set => SetProperty(ref field, value); }
+
+    public string ResidentText { get; private set => SetProperty(ref field, value); } = "";
+
+    public string CommittedText { get; private set => SetProperty(ref field, value); } = "";
+
+    public string IoText { get; private set => SetProperty(ref field, value); } = "";
+
     protected void UpdateMetrics(ProcessMetrics metrics)
     {
         CpuText = Format.Cpu(metrics);
@@ -71,10 +82,7 @@ public abstract class MetricsRow(IIconLoader icons) : ObservableObject
         ResidentText = Format.Bytes(metrics.WorkingSetBytes);
         CommittedText = Format.Bytes(metrics.PrivateBytes);
         IoText = Format.Speed(metrics);
-
-        // Окно переехало на экран с другим масштабом
-        if (_iconSize != 0 && _iconSize != icons.PixelSize)
-            OnPropertyChanged(nameof(Icon));
+        RefreshIcon();
     }
 }
 

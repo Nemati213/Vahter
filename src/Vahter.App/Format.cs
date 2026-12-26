@@ -1,5 +1,6 @@
 using System.Globalization;
 using Vahter.App.Resources;
+using Vahter.Core.History;
 using Vahter.Core.Tree;
 
 namespace Vahter.App;
@@ -16,7 +17,9 @@ public static class Format
     public static string Text(string template, params object?[] args) => string.Format(Russian, template, args);
 
     public static string Cpu(ProcessMetrics metrics) =>
-        metrics.HasRates ? Text(Strings.UnitPercent, metrics.CpuPercent.ToString("0.#", Russian)) : Strings.UnknownValue;
+        metrics.HasRates ? Percent(metrics.CpuPercent) : Strings.UnknownValue;
+
+    public static string Percent(double percent) => Text(Strings.UnitPercent, percent.ToString("0.#", Russian));
 
     public static string Bytes(long bytes)
     {
@@ -29,19 +32,56 @@ public static class Format
         return Text(Strings.UnitMegabytes, Math.Max(0.1, bytes / Megabyte).ToString("0.0", Russian));
     }
 
-    public static string Speed(ProcessMetrics metrics)
-    {
-        if (!metrics.HasRates)
-            return Strings.UnknownValue;
+    public static string Speed(ProcessMetrics metrics) => metrics.HasRates ? BytesPerSecond(metrics.IoBytesPerSecond) : Strings.UnknownValue;
 
-        var speed = metrics.IoBytesPerSecond;
-        return speed switch
+    public static string BytesPerSecond(double speed) => speed switch
+    {
+        < 1 => "0",
+        < Megabyte => Text(Strings.UnitKilobytesPerSecond, Math.Ceiling(speed / Kilobyte).ToString("0", Russian)),
+        _ => Text(Strings.UnitMegabytesPerSecond, (speed / Megabyte).ToString("0.0", Russian)),
+    };
+
+    /// <summary>Подпись шкалы: числа там круглые, лишний ноль после запятой не нужен.</summary>
+    public static string Axis(double value, LoadKind kind)
+    {
+        if (value <= 0)
+            return "0";
+
+        var (unit, template) = (kind, value) switch
         {
-            < 1 => "0",
-            < Megabyte => Text(Strings.UnitKilobytesPerSecond, Math.Ceiling(speed / Kilobyte).ToString("0", Russian)),
-            _ => Text(Strings.UnitMegabytesPerSecond, (speed / Megabyte).ToString("0.0", Russian)),
+            (LoadKind.Cpu, _) => (1, Strings.UnitPercent),
+            (LoadKind.Memory, >= Gigabyte) => (Gigabyte, Strings.UnitGigabytes),
+            (LoadKind.Memory, _) => (Megabyte, Strings.UnitMegabytes),
+            (_, >= Megabyte) => (Megabyte, Strings.UnitMegabytesPerSecond),
+            _ => (Kilobyte, Strings.UnitKilobytesPerSecond),
         };
+        return Text(template, (value / unit).ToString("0.##", Russian));
     }
+
+    /// <summary>Полночь подписана датой, остальное часами.</summary>
+    public static string AxisTime(DateTime local) =>
+        local.TimeOfDay == TimeSpan.Zero ? local.ToString("d MMM", Russian) : Clock(local);
+
+    public static string Clock(DateTime local) => local.ToString("HH:mm", Russian);
+
+    /// <summary>Сегодняшнее время без даты.</summary>
+    public static string Moment(DateTime local, DateTime now) =>
+        local.Date == now.Date ? Clock(local) : Text(Strings.DateAndTime, local.ToString("d MMMM", Russian), Clock(local));
+
+    public static string Period(DateTime from, DateTime to, DateTime now)
+    {
+        var day = from.Date == now.Date ? Strings.Today : from.ToString("d MMMM", Russian);
+        return from.Date == to.Date
+            ? Text(Strings.PeriodOneDay, day, Clock(from), Clock(to))
+            : Text(Strings.PeriodSeveralDays, day, Clock(from), to.Date == now.Date ? Strings.Today : to.ToString("d MMMM", Russian), Clock(to));
+    }
+
+    public static string Duration(TimeSpan time) => time.TotalSeconds switch
+    {
+        < 60 => Text(Strings.UnitSeconds, time.TotalSeconds.ToString(time.TotalSeconds < 10 ? "0.0" : "0", Russian)),
+        < 3600 => Text(Strings.UnitMinutes, time.Minutes, time.Seconds),
+        _ => Text(Strings.UnitHours, (int)time.TotalHours, time.Minutes),
+    };
 
     /// <summary>Вырезает середину: в пути важнее всего диск и конец с именем файла.</summary>
     public static string Shorten(string text, int maxLength)
@@ -55,8 +95,8 @@ public static class Format
 
     public static string Processes(int count) => Count(count, Strings.ProcessesOne, Strings.ProcessesFew, Strings.ProcessesMany);
 
-    /// <summary>Согласует слова с числом: 1 и 21, 2 и 34, 5 и 11. Число подставляется вместо {0}.</summary>
-    public static string Count(int count, string one, string few, string many)
+    /// <summary>Согласует слова с числом: 1 и 21, 2 и 34, 5 и 11. Число подставляется вместо {0}, <paramref name="rest"/> вместо {1}.</summary>
+    public static string Count(int count, string one, string few, string many, string rest = "")
     {
         var lastTwo = count % 100;
         var template = (count % 10) switch
@@ -66,6 +106,6 @@ public static class Format
             >= 2 and <= 4 => few,
             _ => many,
         };
-        return Text(template, count);
+        return Text(template, count, rest);
     }
 }

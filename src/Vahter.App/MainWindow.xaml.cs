@@ -70,7 +70,8 @@ public partial class MainWindow : FluentWindow
 
     private System.Windows.Controls.ListView ActiveList => _model.IsProgramsPage ? ProgramList : ProcessList;
 
-    private RowFocus ActiveFocus => _model.IsProgramsPage ? _programFocus : _processFocus;
+    private RowFocus ActiveFocus =>
+        _model.IsHistoryPage ? HistoryPage.RowFocus : _model.IsProgramsPage ? _programFocus : _processFocus;
 
     protected override void OnSourceInitialized(EventArgs e)
     {
@@ -185,6 +186,7 @@ public partial class MainWindow : FluentWindow
             return;
         back(_processFocus);
         back(_programFocus);
+        back(HistoryPage.RowFocus);
     });
 
     private void OnToggleClick(object sender, RoutedEventArgs e)

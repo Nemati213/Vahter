@@ -9,9 +9,11 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using Vahter.App.Lists;
+using Vahter.App.Resources;
 using Vahter.App.Shell;
 using Vahter.App.ViewModels;
 using Vahter.Core.Actions;
+using Vahter.Core.Ipc;
 using Vahter.Core.Memory;
 using Vahter.Core.Monitoring;
 using Vahter.Core.Programs;
@@ -84,6 +86,7 @@ public sealed class MainWindowTests
         CheckNamesAndWidths(window);
         CheckScrollCorner(window.ProcessList);
         CheckScrollCorner(window.ProgramList);
+        ShowHistory(platform, window, model);
         FollowTheRow(platform, window, model);
         platform.Show(new MonitorFrame(DateTime.UtcNow, tree, [program], new MemoryStatus(100, 50, 50, 100), MemoryPressure.None));
         WaitFor(() => model.Processes.Count == 2);
@@ -131,6 +134,50 @@ public sealed class MainWindowTests
             Assert.True(title.ActualWidth >= natural.DesiredSize.Width - 1, $"{width}: заголовок обрезан");
             Assert.True(window.Toolbar.ActualHeight < 48, $"{width}: кнопки в два ряда");
         }
+    }
+
+    private static void ShowHistory(FakePlatform platform, MainWindow window, MainWindowViewModel model)
+    {
+        var history = model.History;
+        var chart = window.HistoryPage.Chart;
+        var list = window.HistoryPage.List;
+        platform.Service.Error = ServiceError.Unavailable;
+        model.PageIndex = 2;
+        WaitFor(() => history.Problem == Strings.ServiceUnavailable);
+        window.UpdateLayout();
+        Assert.False(chart.IsVisible);
+        Assert.False(window.ProcessList.IsVisible);
+        Assert.False(model.KillCommand.CanExecute(null));
+
+        platform.Service.Error = null;
+        history.PeriodIndex = 1;
+        WaitFor(() => history.Chart is not null);
+
+        // В самом маленьком окне график и список живы: страница прокручивается
+        foreach (var (width, height) in new[] { (720.0, 480.0), (1200, 760) })
+        {
+            (window.Width, window.Height) = (width, height);
+            Settle();
+            window.UpdateLayout();
+            Assert.True(chart.ActualHeight >= 96 && list.ActualHeight >= 90, $"{width}: график {chart.ActualHeight}, список {list.ActualHeight}");
+        }
+
+        // С клавиатуры видно то же, что под мышью, а Enter приближает
+        chart.Focus();
+        Press(window, Key.Home);
+        Assert.Equal(history.Chart!.Range.FromUtc, history.Moment);
+        Press(window, Key.Right);
+        Assert.Equal(history.Chart.Range.FromUtc + (history.Chart.Range.Duration / 100), history.Moment);
+        Assert.Equal(history.Readout, UIElementAutomationPeer.CreatePeerForElement(chart).GetHelpText());
+        Press(window, Key.Enter);
+        WaitFor(() => history.Chart.Range.Duration == TimeSpan.FromHours(1));
+        Press(window, Key.Escape);
+        Assert.Null(history.Moment);
+
+        model.PageIndex = 0;
+        WaitFor(() => window.ProcessList.IsVisible);
+        model.Selected = model.Processes.First(row => row.Key == Tree.Key(20));
+        Settle();
     }
 
     /// <summary>В шаблоне WPF-UI на стыке полос прокрутки две белые линии. Сменится имя шаблона, и они вернутся.</summary>
@@ -290,6 +337,9 @@ public sealed class MainWindowTests
 
     private static void Press(ContentDialog dialog, string button) =>
         ((IInvokeProvider)new ButtonAutomationPeer((System.Windows.Controls.Button)dialog.Template.FindName(button, dialog))).Invoke();
+
+    private static void Press(MainWindow window, Key key) => InputManager.Current.ProcessInput(
+        new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(window)!, 0, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
 
     private static void Settle() => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
 

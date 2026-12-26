@@ -22,6 +22,7 @@ internal static class AppServices
         services.AddSingleton<Notice>();
         services.AddSingleton<ProcessActions>();
         services.AddSingleton<ExitGuard>();
+        services.AddSingleton<HistoryViewModel>();
         services.AddSingleton<MainWindowViewModel>();
         services.AddSingleton<MainWindow>();
 

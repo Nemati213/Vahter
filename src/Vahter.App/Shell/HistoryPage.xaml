@@ -1,0 +1,336 @@
+<UserControl x:Class="Vahter.App.Shell.HistoryPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:charts="clr-namespace:Vahter.App.Charts"
+             xmlns:res="clr-namespace:Vahter.App.Resources"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             Focusable="False">
+    <UserControl.Resources>
+        <Style x:Key="Secondary" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+        <Style x:Key="MainLine" TargetType="Rectangle">
+            <Setter Property="Fill" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Path=(SystemParameters.HighContrast)}" Value="True">
+                    <Setter Property="Fill" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="ChartStyle" TargetType="charts:ChartView">
+            <Setter Property="LineBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+            <Setter Property="GridBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+            <Style.Triggers>
+                <!-- Акцентный цвет в контрастных темах бывает бледным, а сетка сливается со второй линией -->
+                <DataTrigger Binding="{Binding Path=(SystemParameters.HighContrast)}" Value="True">
+                    <Setter Property="LineBrush" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}" />
+                    <Setter Property="GridBrush" Value="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="Segments" TargetType="ListBox">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Margin" Value="0,0,16,8" />
+            <Setter Property="ItemContainerStyle" Value="{DynamicResource Segment}" />
+            <Setter Property="ItemsPanel">
+                <Setter.Value>
+                    <ItemsPanelTemplate>
+                        <StackPanel Orientation="Horizontal" />
+                    </ItemsPanelTemplate>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBox">
+                        <Border Background="{DynamicResource ControlFillColorDefaultBrush}"
+                                BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                                BorderThickness="1"
+                                CornerRadius="4">
+                            <ItemsPresenter />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="Segment" TargetType="ListBoxItem">
+            <Setter Property="FocusVisualStyle" Value="{DynamicResource DefaultControlFocusVisualStyle}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Back" Background="Transparent" CornerRadius="3">
+                            <Grid>
+                                <ContentPresenter Margin="12,0" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <Rectangle x:Name="Pill"
+                                           Width="16"
+                                           Height="3"
+                                           VerticalAlignment="Bottom"
+                                           Fill="{DynamicResource AccentFillColorDefaultBrush}"
+                                           RadiusX="1.5"
+                                           RadiusY="1.5"
+                                           Visibility="Collapsed" />
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Back" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Back" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                                <Setter TargetName="Pill" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                            <!-- В контрастных темах заливка выше прозрачна, и выбор не видно -->
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource Self}}" Value="True" />
+                                    <Condition Binding="{Binding Path=(SystemParameters.HighContrast)}" Value="True" />
+                                </MultiDataTrigger.Conditions>
+                                <Setter TargetName="Back" Property="Background" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}" />
+                                <Setter TargetName="Pill" Property="Visibility" Value="Collapsed" />
+                                <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}" />
+                            </MultiDataTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid Margin="16,0,4,0">
+        <TextBlock MaxWidth="480"
+                   Margin="0,0,12,0"
+                   HorizontalAlignment="Center"
+                   VerticalAlignment="Center"
+                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                   Text="{Binding Problem}"
+                   TextAlignment="Center"
+                   TextWrapping="Wrap"
+                   Visibility="{Binding IsReady, Converter={StaticResource WhenFalse}}" />
+
+        <!-- В низком окне графику и списку вместе тесно: страница прокручивается, а список сохраняет свою высоту -->
+        <ScrollViewer x:Name="Scroller"
+                      Margin="-4,0,0,0"
+                      CanContentScroll="False"
+                      Focusable="False"
+                      HorizontalScrollBarVisibility="Disabled"
+                      VerticalScrollBarVisibility="Auto"
+                      Visibility="{Binding IsReady, Converter={StaticResource WhenTrue}}">
+            <Grid Height="{Binding ViewportHeight, ElementName=Scroller}" MinHeight="400" Margin="4,0,0,0">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="2*" MinHeight="96" MaxHeight="280" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="3*" />
+                </Grid.RowDefinitions>
+
+                <WrapPanel>
+                    <ListBox AutomationProperties.Name="{x:Static res:Strings.PeriodLabel}" SelectedIndex="{Binding PeriodIndex}" Style="{StaticResource Segments}">
+                        <ListBoxItem Content="{x:Static res:Strings.PeriodHour}" />
+                        <ListBoxItem Content="{x:Static res:Strings.PeriodDay}" />
+                        <ListBoxItem Content="{x:Static res:Strings.PeriodWeek}" />
+                    </ListBox>
+                    <ListBox AutomationProperties.Name="{x:Static res:Strings.KindLabel}" SelectedIndex="{Binding KindIndex}" Style="{StaticResource Segments}">
+                        <ListBoxItem Content="{x:Static res:Strings.KindCpu}" />
+                        <ListBoxItem Content="{x:Static res:Strings.KindMemory}" />
+                        <ListBoxItem Content="{x:Static res:Strings.KindIo}" />
+                    </ListBox>
+                    <StackPanel Margin="0,0,0,8" Orientation="Horizontal">
+                        <ui:Button Height="32" Appearance="Transparent" AutomationProperties.Name="{x:Static res:Strings.Earlier}" BorderThickness="0" Command="{Binding EarlierCommand}" ToolTip="{x:Static res:Strings.Earlier}" ToolTipService.ShowOnDisabled="True">
+                            <ui:Button.Icon>
+                                <ui:FontIcon FontFamily="{StaticResource SegoeFluentIcons}" FontSize="12" Glyph="&#xE76B;" />
+                            </ui:Button.Icon>
+                        </ui:Button>
+                        <TextBlock Margin="4,0" VerticalAlignment="Center" FontSize="12" Text="{Binding RangeText}" />
+                        <ui:Button Height="32" Appearance="Transparent" AutomationProperties.Name="{x:Static res:Strings.Later}" BorderThickness="0" Command="{Binding LaterCommand}" ToolTip="{x:Static res:Strings.Later}" ToolTipService.ShowOnDisabled="True">
+                            <ui:Button.Icon>
+                                <ui:FontIcon FontFamily="{StaticResource SegoeFluentIcons}" FontSize="12" Glyph="&#xE76C;" />
+                            </ui:Button.Icon>
+                        </ui:Button>
+                    </StackPanel>
+                </WrapPanel>
+
+                <DockPanel Grid.Row="1" Margin="0,0,12,8">
+                    <TextBlock Margin="0,0,8,0" VerticalAlignment="Center" FontFamily="{StaticResource SegoeFluentIcons}" FontSize="12">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Text" Value="&#xE73E;" />
+                                <Setter Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsStale}" Value="True">
+                                        <Setter Property="Text" Value="&#xE7BA;" />
+                                        <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <TextBlock Style="{StaticResource Secondary}" Text="{Binding StatusText}" ToolTip="{Binding StatusText}" />
+                </DockPanel>
+
+                <StackPanel Grid.Row="2" Margin="0,0,12,4">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Rectangle Width="16" Height="2" Margin="12,0,6,0" VerticalAlignment="Center" Style="{StaticResource MainLine}" />
+                            <TextBlock Style="{StaticResource Secondary}" Text="{Binding LegendMain}" />
+                            <Rectangle Width="16" Height="1" Margin="12,0,6,0" VerticalAlignment="Center" Fill="{DynamicResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Style="{StaticResource Secondary}" Text="{Binding LegendSecond}" />
+                        </StackPanel>
+                        <TextBlock FontWeight="SemiBold" Text="{Binding ChartTitle}" TextTrimming="CharacterEllipsis" />
+                    </DockPanel>
+                    <TextBlock Style="{StaticResource Secondary}" Text="{Binding Readout}" ToolTip="{Binding Readout}" />
+                </StackPanel>
+
+                <charts:ChartView x:Name="Chart"
+                                  Grid.Row="3"
+                                  Margin="0,0,12,0"
+                                  AutomationProperties.Name="{Binding ChartTitle}"
+                                  Data="{Binding Chart}"
+                                  FocusVisualStyle="{DynamicResource DefaultControlFocusVisualStyle}"
+                                  Moment="{Binding Moment}"
+                                  Readout="{Binding Readout}"
+                                  SecondBrush="{DynamicResource TextFillColorSecondaryBrush}"
+                                  Style="{StaticResource ChartStyle}"
+                                  SurfaceBrush="{DynamicResource SolidBackgroundFillColorTertiaryBrush}"
+                                  TextBrush="{DynamicResource TextFillColorSecondaryBrush}"
+                                  ToolTip="{x:Static res:Strings.ChartHint}"
+                                  WarningBrush="{DynamicResource SystemFillColorCautionBrush}" />
+
+                <TextBlock Grid.Row="4" Margin="0,4,12,0" Text="{Binding ShortageText}" ToolTip="{Binding ShortageText}">
+                    <TextBlock.Style>
+                        <Style BasedOn="{StaticResource Secondary}" TargetType="TextBlock">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ShortageText}" Value="">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+
+                <Grid Grid.Row="5" Margin="-4,4,0,0">
+                    <ui:ListView x:Name="List"
+                                 Padding="0"
+                                 AutomationProperties.Name="{x:Static res:Strings.PageHistory}"
+                                 BorderThickness="0"
+                                 FontSize="12"
+                                 ItemContainerStyle="{StaticResource ListRow}"
+                                 ItemsSource="{Binding Rows}"
+                                 PreviewKeyDown="OnListKeyDown"
+                                 ScrollViewer.CanContentScroll="True"
+                                 SelectedItem="{Binding Selected, Mode=TwoWay}"
+                                 SelectionMode="Single"
+                                 VirtualizingPanel.IsVirtualizing="True"
+                                 VirtualizingPanel.ScrollUnit="Item"
+                                 VirtualizingPanel.VirtualizationMode="Recycling">
+                        <ui:ListView.View>
+                            <ui:GridView AllowsColumnReorder="False" ColumnHeaderContainerStyle="{StaticResource Header}">
+                                <GridViewColumn Width="220">
+                                    <GridViewColumn.Header>
+                                        <GridViewColumnHeader HorizontalContentAlignment="Left" Content="{x:Static res:Strings.ColumnName}" />
+                                    </GridViewColumn.Header>
+                                    <GridViewColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <Grid Width="16" Height="16" Margin="0,0,8,0">
+                                                    <TextBlock Style="{StaticResource DefaultAppGlyph}" />
+                                                    <Image Source="{Binding Icon, Mode=OneWay}" Stretch="Uniform" />
+                                                </Grid>
+                                                <TextBlock Grid.Column="1" Style="{StaticResource TextCell}" Text="{Binding NameText, Mode=OneWay}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </GridViewColumn.CellTemplate>
+                                </GridViewColumn>
+                                <GridViewColumn Width="104">
+                                    <GridViewColumn.Header>
+                                        <GridViewColumnHeader HorizontalContentAlignment="Right" Content="{x:Static res:Strings.ColumnCpuTime}" ToolTip="{x:Static res:Strings.TipCpuTime}" />
+                                    </GridViewColumn.Header>
+                                    <GridViewColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Style="{StaticResource NumberCell}" Text="{Binding CpuTimeText, Mode=OneWay}" />
+                                        </DataTemplate>
+                                    </GridViewColumn.CellTemplate>
+                                </GridViewColumn>
+                                <GridViewColumn Width="100">
+                                    <GridViewColumn.Header>
+                                        <GridViewColumnHeader HorizontalContentAlignment="Right" Content="{x:Static res:Strings.ColumnCommitted}" ToolTip="{x:Static res:Strings.TipPeakCommitted}" />
+                                    </GridViewColumn.Header>
+                                    <GridViewColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Style="{StaticResource NumberCell}" Text="{Binding CommittedText, Mode=OneWay}" />
+                                        </DataTemplate>
+                                    </GridViewColumn.CellTemplate>
+                                </GridViewColumn>
+                                <GridViewColumn Width="108">
+                                    <GridViewColumn.Header>
+                                        <GridViewColumnHeader HorizontalContentAlignment="Right" Content="{x:Static res:Strings.ColumnResident}" ToolTip="{x:Static res:Strings.TipPeakResident}" />
+                                    </GridViewColumn.Header>
+                                    <GridViewColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Style="{StaticResource NumberCell}" Text="{Binding ResidentText, Mode=OneWay}" />
+                                        </DataTemplate>
+                                    </GridViewColumn.CellTemplate>
+                                </GridViewColumn>
+                                <GridViewColumn Width="104">
+                                    <GridViewColumn.Header>
+                                        <GridViewColumnHeader HorizontalContentAlignment="Right" Content="{x:Static res:Strings.ColumnIo}" ToolTip="{x:Static res:Strings.TipTotalIo}" />
+                                    </GridViewColumn.Header>
+                                    <GridViewColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Style="{StaticResource NumberCell}" Text="{Binding IoText, Mode=OneWay}" />
+                                        </DataTemplate>
+                                    </GridViewColumn.CellTemplate>
+                                </GridViewColumn>
+                                <GridViewColumn Width="72">
+                                    <GridViewColumn.Header>
+                                        <GridViewColumnHeader HorizontalContentAlignment="Right" Content="{x:Static res:Strings.ColumnPid}" />
+                                    </GridViewColumn.Header>
+                                    <GridViewColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Style="{StaticResource NumberCell}" Text="{Binding PidText, Mode=OneWay}" />
+                                        </DataTemplate>
+                                    </GridViewColumn.CellTemplate>
+                                </GridViewColumn>
+                                <GridViewColumn Width="140">
+                                    <GridViewColumn.Header>
+                                        <GridViewColumnHeader HorizontalContentAlignment="Left" Content="{x:Static res:Strings.ColumnStarted}" />
+                                    </GridViewColumn.Header>
+                                    <GridViewColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Style="{StaticResource TextCell}" Text="{Binding StartedText, Mode=OneWay}" />
+                                        </DataTemplate>
+                                    </GridViewColumn.CellTemplate>
+                                </GridViewColumn>
+                                <GridViewColumn Width="420">
+                                    <GridViewColumn.Header>
+                                        <GridViewColumnHeader HorizontalContentAlignment="Left" Content="{x:Static res:Strings.ColumnPath}" />
+                                    </GridViewColumn.Header>
+                                    <GridViewColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Style="{StaticResource TextCell}" Text="{Binding PathText, Mode=OneWay}" />
+                                        </DataTemplate>
+                                    </GridViewColumn.CellTemplate>
+                                </GridViewColumn>
+                            </ui:GridView>
+                        </ui:ListView.View>
+                    </ui:ListView>
+                    <TextBlock HorizontalAlignment="Center"
+                               VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                               IsHitTestVisible="False"
+                               Text="{Binding EmptyText}" />
+                </Grid>
+            </Grid>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

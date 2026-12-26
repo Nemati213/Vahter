@@ -369,4 +369,193 @@
   <data name="CaptureFailed" xml:space="preserve">
     <value>Не удалось собрать список процессов. На экране прошлые данные, попытка повторится сама</value>
   </data>
+  <data name="PageHistory" xml:space="preserve">
+    <value>История</value>
+  </data>
+  <data name="Today" xml:space="preserve">
+    <value>сегодня</value>
+  </data>
+  <data name="DateAndTime" xml:space="preserve">
+    <value>{0}, {1}</value>
+  </data>
+  <data name="PeriodOneDay" xml:space="preserve">
+    <value>{0}, {1}–{2}</value>
+  </data>
+  <data name="PeriodSeveralDays" xml:space="preserve">
+    <value>{0}, {1} – {2}, {3}</value>
+  </data>
+  <data name="UnitSeconds" xml:space="preserve">
+    <value>{0} с</value>
+  </data>
+  <data name="UnitMinutes" xml:space="preserve">
+    <value>{0} мин {1:00} с</value>
+  </data>
+  <data name="UnitHours" xml:space="preserve">
+    <value>{0} ч {1:00} мин</value>
+  </data>
+  <data name="PeriodLabel" xml:space="preserve">
+    <value>За какое время</value>
+  </data>
+  <data name="PeriodHour" xml:space="preserve">
+    <value>Час</value>
+  </data>
+  <data name="PeriodDay" xml:space="preserve">
+    <value>Сутки</value>
+  </data>
+  <data name="PeriodWeek" xml:space="preserve">
+    <value>Неделя</value>
+  </data>
+  <data name="KindLabel" xml:space="preserve">
+    <value>Чем грузили</value>
+  </data>
+  <data name="KindCpu" xml:space="preserve">
+    <value>Процессор</value>
+  </data>
+  <data name="KindMemory" xml:space="preserve">
+    <value>Память</value>
+  </data>
+  <data name="KindIo" xml:space="preserve">
+    <value>Ввод-вывод</value>
+  </data>
+  <data name="Earlier" xml:space="preserve">
+    <value>Раньше</value>
+  </data>
+  <data name="Later" xml:space="preserve">
+    <value>Позже</value>
+  </data>
+  <data name="ColumnCpuTime" xml:space="preserve">
+    <value>Время ЦП</value>
+  </data>
+  <data name="ColumnStarted" xml:space="preserve">
+    <value>Запущен</value>
+  </data>
+  <data name="TipCpuTime" xml:space="preserve">
+    <value>Сколько времени процессор работал на этот процесс, по всем ядрам вместе</value>
+  </data>
+  <data name="TipPeakResident" xml:space="preserve">
+    <value>Больше всего памяти в оперативке за выбранное время</value>
+  </data>
+  <data name="TipPeakCommitted" xml:space="preserve">
+    <value>Больше всего выделенной памяти за выбранное время</value>
+  </data>
+  <data name="TipTotalIo" xml:space="preserve">
+    <value>Прочитано и записано за выбранное время: диск, сеть и обмен с другими программами</value>
+  </data>
+  <data name="ChartHint" xml:space="preserve">
+    <value>Двойной щелчок или Enter: рассмотреть это время ближе</value>
+  </data>
+  <data name="ChartEmpty" xml:space="preserve">
+    <value>За это время данных нет</value>
+  </data>
+  <data name="LegendCpuMain" xml:space="preserve">
+    <value>в среднем</value>
+  </data>
+  <data name="LegendCpuSecond" xml:space="preserve">
+    <value>пик</value>
+  </data>
+  <data name="LegendMemoryMain" xml:space="preserve">
+    <value>выделено</value>
+  </data>
+  <data name="LegendMemorySecond" xml:space="preserve">
+    <value>в оперативке</value>
+  </data>
+  <data name="LegendIoMain" xml:space="preserve">
+    <value>чтение</value>
+  </data>
+  <data name="LegendIoSecond" xml:space="preserve">
+    <value>запись</value>
+  </data>
+  <data name="ReadoutCpu" xml:space="preserve">
+    <value>{0}: в среднем {1}, пик {2}</value>
+  </data>
+  <data name="ReadoutMemory" xml:space="preserve">
+    <value>{0}: выделено {1}, в оперативке {2}</value>
+  </data>
+  <data name="ReadoutIo" xml:space="preserve">
+    <value>{0}: чтение {1}, запись {2}</value>
+  </data>
+  <data name="ReadoutIdle" xml:space="preserve">
+    <value>{0}: процесс не работал или почти ничего не делал</value>
+  </data>
+  <data name="ReadoutHighest" xml:space="preserve">
+    <value>Больше всего {0}</value>
+  </data>
+  <data name="ReadoutNothing" xml:space="preserve">
+    <value>За это время процесс почти ничего не делал</value>
+  </data>
+  <data name="ReadoutShortage" xml:space="preserve">
+    <value>{0}. Не хватало памяти</value>
+  </data>
+  <data name="ReadoutAway" xml:space="preserve">
+    <value>{0}: ноутбук спал или был выключен</value>
+  </data>
+  <data name="ReadoutNotRunning" xml:space="preserve">
+    <value>{0}: служба Vahter не работала, данных нет</value>
+  </data>
+  <data name="ReadoutEventsLost" xml:space="preserve">
+    <value>{0}: Windows потеряла часть событий, короткие процессы могли не попасть в историю</value>
+  </data>
+  <data name="ReadoutWriteFailed" xml:space="preserve">
+    <value>{0}: данные не записались на диск</value>
+  </data>
+  <data name="GapAway" xml:space="preserve">
+    <value>сон</value>
+  </data>
+  <data name="GapNotRunning" xml:space="preserve">
+    <value>нет данных</value>
+  </data>
+  <data name="GapEventsLost" xml:space="preserve">
+    <value>потеря событий</value>
+  </data>
+  <data name="GapWriteFailed" xml:space="preserve">
+    <value>не записалось</value>
+  </data>
+  <data name="ShortagesOne" xml:space="preserve">
+    <value>Памяти не хватало {0} раз. Последний: {1}</value>
+  </data>
+  <data name="ShortagesFew" xml:space="preserve">
+    <value>Памяти не хватало {0} раза. Последний: {1}</value>
+  </data>
+  <data name="ShortagesMany" xml:space="preserve">
+    <value>Памяти не хватало {0} раз. Последний: {1}</value>
+  </data>
+  <data name="ShortageSingle" xml:space="preserve">
+    <value>Памяти не хватало {0}</value>
+  </data>
+  <data name="ShortageLast" xml:space="preserve">
+    <value>{0}: свободно {1}, до предела выделения {2}</value>
+  </data>
+  <data name="ShortageCulprit" xml:space="preserve">
+    <value>{0}, больше всех занимал {1} ({2})</value>
+  </data>
+  <data name="ServiceAsking" xml:space="preserve">
+    <value>Спрашиваю службу Vahter…</value>
+  </data>
+  <data name="ServiceWorking" xml:space="preserve">
+    <value>Служба работает, запущена {0}. История занимает {1}</value>
+  </data>
+  <data name="ServiceWorkingRoughly" xml:space="preserve">
+    <value>{0}. Процессы короче секунды в неё не попадают</value>
+  </data>
+  <data name="ServiceStale" xml:space="preserve">
+    <value>На экране данные на {0}. {1}</value>
+  </data>
+  <data name="ServiceUnavailable" xml:space="preserve">
+    <value>Служба Vahter не работает: она не установлена или остановлена. Историю собирает она, без неё новых данных не будет</value>
+  </data>
+  <data name="ServiceUntrusted" xml:space="preserve">
+    <value>На запрос ответила не служба Vahter, а другая программа. Её данным верить нельзя, поэтому они не показаны</value>
+  </data>
+  <data name="ServiceVersionMismatch" xml:space="preserve">
+    <value>Приложение и служба разных версий и не понимают друг друга. Обновите Vahter целиком</value>
+  </data>
+  <data name="ServiceHistoryUnavailable" xml:space="preserve">
+    <value>Служба работает, но не смогла прочитать файл истории</value>
+  </data>
+  <data name="ServiceHistoryNewer" xml:space="preserve">
+    <value>Файл истории создала более новая версия Vahter. Он не тронут. Обновите Vahter, чтобы его увидеть</value>
+  </data>
+  <data name="ServiceFailed" xml:space="preserve">
+    <value>Служба не смогла ответить. Попытка повторится сама</value>
+  </data>
 </root>
