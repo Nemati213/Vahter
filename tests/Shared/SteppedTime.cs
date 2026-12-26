@@ -1,13 +1,14 @@
 namespace Vahter.Tests.Shared;
 
 /// <summary>Часы, которые идут, только когда их двигает тест.</summary>
-internal sealed class SteppedTime : TimeProvider
+/// <param name="passed">Сколько уже прошло от начала: так второй запуск видит время после первого.</param>
+internal sealed class SteppedTime(TimeSpan passed = default) : TimeProvider
 {
     private static readonly DateTime Start = new(2026, 12, 25, 10, 0, 0, DateTimeKind.Utc);
 
     private readonly Lock _gate = new();
     private readonly List<Timer> _timers = [];
-    private long _elapsed;
+    private long _elapsed = passed.Ticks;
 
     public DateTime Now => Start.AddTicks(Interlocked.Read(ref _elapsed));
 

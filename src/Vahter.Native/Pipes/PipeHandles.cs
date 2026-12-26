@@ -63,7 +63,8 @@ internal static class PipeHandles
                 &attributes), ownsHandle: true);
             if (handle.IsInvalid)
             {
-                var error = new Win32Exception(Marshal.GetLastPInvokeError());
+                // Не GetLastPInvokeError: CsWin32 объявляет эту функцию без SetLastError, и там был бы ноль
+                var error = new Win32Exception(Marshal.GetLastSystemError());
                 throw new IOException($"Канал {name} не создан: {error.Message}", error);
             }
 

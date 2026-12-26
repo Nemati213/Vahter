@@ -42,6 +42,14 @@ public sealed class HistoryStore : IAsyncDisposable
         return new HistoryStore(Database.Open(path, options), options, time);
     }
 
+    /// <summary>
+    /// Докуда записана нагрузка: отсюда до запуска Vahter не работал. null, если замеров ещё нет.
+    /// Не прочиталось: <see cref="IOException"/>.
+    /// </summary>
+    public Task<DateTime?> GetRecordedUntilAsync(CancellationToken cancellationToken) => _database.ReadAsync(
+        static connection => Recorded.Read(connection).End is { } second ? Units.FromSecond(second) : (DateTime?)null,
+        cancellationToken);
+
     /// <summary>Дописывает то, что осталось в памяти, и отпускает файл.</summary>
     public async ValueTask DisposeAsync()
     {

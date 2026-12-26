@@ -52,6 +52,7 @@ PowerSettingRegisterNotification
 ProcessIdToSessionId
 QueryDosDevice
 QueryFullProcessImageName
+QueryInterruptTime
 QueryServiceStatusEx
 RevertToSelf
 SC_MANAGER_CONNECT

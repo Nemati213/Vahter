@@ -55,6 +55,9 @@ public sealed class ProtectionPolicy : IProtectionPolicy
             return ProtectionVerdict.Refuse(kernel);
 
         var path = ImagePath.Normalize(facts.ImagePath);
+        if (path is not null && _folders.IsVahter(path))
+            return ProtectionVerdict.Refuse(RefusalReason.Self);
+
         var (role, impostor) = path is null ? (null, false) : Recognize(path, facts.ImageName);
 
         if (role is { } known && Untouchable(known) is { } precise)

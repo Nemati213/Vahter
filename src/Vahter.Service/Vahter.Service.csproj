@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <ApplicationIcon>..\Vahter.App\Vahter.ico</ApplicationIcon>
+    <!-- Служба почти всё время ждёт: отдельный поток сборки мусора ей не нужен -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Vahter.Service.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Vahter.Core\Vahter.Core.csproj" />
+    <ProjectReference Include="..\Vahter.Native\Vahter.Native.csproj" />
+    <ProjectReference Include="..\Vahter.Storage\Vahter.Storage.csproj" />
+  </ItemGroup>
+
+</Project>

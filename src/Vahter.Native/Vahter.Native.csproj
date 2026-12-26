@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Vahter.Native.Tests" />
+    <InternalsVisibleTo Include="Vahter.Service.Tests" />
   </ItemGroup>
 
 </Project>

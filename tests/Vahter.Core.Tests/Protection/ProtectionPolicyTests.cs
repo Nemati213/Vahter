@@ -196,6 +196,19 @@ public sealed class ProtectionPolicyTests
             AssertVerdict(self, action, VerdictKind.Refused, RefusalReason.Self);
     }
 
+    [Theory]
+    [InlineData(@"C:\Program Files\Vahter\Vahter.App.exe", VerdictKind.Refused, RefusalReason.Self)]
+    [InlineData(@"c:\program files\VAHTER\tools\new name.exe", VerdictKind.Refused, RefusalReason.Self)]
+    [InlineData(@"C:\Program Files\Vahter 2\Vahter.App.exe", VerdictKind.Allowed, RefusalReason.None)]
+    [InlineData(App, VerdictKind.Allowed, RefusalReason.None)]
+    public void Everything_in_the_folder_of_vahter_is_vahter(string path, VerdictKind kind, RefusalReason reason)
+    {
+        var context = Context with { VahterDirectory = @"C:\Program Files\Vahter" };
+
+        foreach (var action in Enum.GetValues<ProcessAction>())
+            AssertVerdict(Facts(path), action, kind, reason, context);
+    }
+
     [Fact]
     public void Missing_or_replaced_process_is_unknown()
     {

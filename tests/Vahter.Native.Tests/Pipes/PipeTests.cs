@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO.Pipes;
 using System.Security.Principal;
@@ -95,7 +96,10 @@ public sealed class PipeTests : IAsyncDisposable
         await using var foreign = new NamedPipeServerStream(
             _name, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
 
-        await Assert.ThrowsAsync<IOException>(() => new PipeServer(_name, Me.Value, _time).RunAsync(_handler, Cancel));
+        var error = await Assert.ThrowsAsync<IOException>(() => new PipeServer(_name, Me.Value, _time).RunAsync(_handler, Cancel));
+
+        // Причина попадёт в журнал Windows: «отказано в доступе», а не «успешно»
+        Assert.Equal(5, Assert.IsType<Win32Exception>(error.InnerException).NativeErrorCode);
     }
 
     [Fact]

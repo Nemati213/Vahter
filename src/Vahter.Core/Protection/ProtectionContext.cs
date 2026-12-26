@@ -17,4 +17,10 @@ public sealed record ProtectionContext(
 {
     /// <summary>Из каких программ запущен Vahter: родитель, родитель родителя и дальше.</summary>
     public IReadOnlyCollection<ProcessKey> Ancestors { get; init; } = [];
+
+    /// <summary>
+    /// Папка, куда установлен Vahter. Всё, что запущено из неё, тоже сам Vahter: служба не должна закрыть приложение,
+    /// PID которого она не знает. null: защищён только <see cref="SelfPid"/>.
+    /// </summary>
+    public string? VahterDirectory { get; init; }
 }

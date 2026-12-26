@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Общие помощники, чтобы не держать вторую копию -->
+  <ItemGroup>
+    <Compile Include="..\Shared\SteppedTime.cs" Link="SteppedTime.cs" />
+    <Compile Include="..\Vahter.Core.Tests\Journal\TempFolder.cs" Link="TempFolder.cs" />
+    <Compile Include="..\Vahter.Native.Tests\TargetFolder.cs" Link="TargetFolder.cs" />
+    <Compile Include="..\Vahter.Native.Tests\TestTargetProcess.cs" Link="TestTargetProcess.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Vahter.Service\Vahter.Service.csproj" />
+    <!-- Подопытный процесс: exe ложится рядом с тестами -->
+    <ProjectReference Include="..\Vahter.TestTarget\Vahter.TestTarget.csproj" />
+  </ItemGroup>
+
+</Project>

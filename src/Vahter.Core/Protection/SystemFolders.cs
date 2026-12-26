@@ -32,6 +32,7 @@ internal sealed class SystemFolders
     private readonly string _componentStore;
     private readonly string _storeApps;
     private readonly string[] _defender;
+    private readonly string? _vahter;
 
     public SystemFolders(ProtectionContext context)
     {
@@ -52,7 +53,12 @@ internal sealed class SystemFolders
             programData + @"\Microsoft\Windows Defender\Platform",
             _system32 + @"\SecurityHealth",
         ];
+        _vahter = context.VahterDirectory is { } folder ? Require(folder) : null;
     }
+
+    /// <summary>Лежит ли файл в папке самого Vahter.</summary>
+    /// <param name="path">Путь после <see cref="ImagePath.Normalize"/>.</param>
+    public bool IsVahter(string path) => _vahter is not null && Inside(path, _vahter);
 
     /// <param name="path">Путь после <see cref="ImagePath.Normalize"/>.</param>
     public SystemLocation Locate(string path)
