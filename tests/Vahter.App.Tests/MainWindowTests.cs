@@ -18,6 +18,7 @@ using Vahter.Core.Memory;
 using Vahter.Core.Monitoring;
 using Vahter.Core.Programs;
 using Vahter.Core.Protection;
+using Vahter.Tests.Shared;
 using Wpf.Ui.Controls;
 
 namespace Vahter.App.Tests;
@@ -94,6 +95,7 @@ public sealed class MainWindowTests
 
         ConfirmKill(platform, window, model);
         ChooseCores(platform, window, model);
+        LiveInTheTray(platform, window);
         CloseWithFrozen(platform, window);
         Assert.Empty(errors.Messages);
     }
@@ -343,6 +345,56 @@ public sealed class MainWindowTests
         Press(dialog, "PrimaryButton");
         WaitFor(() => platform.Calls.Contains("cores 20 2 False"));
         WaitFor(() => window.DialogHost.Content is null);
+    }
+
+    /// <summary>Крестик убирает окно к часам, щелчок по значку возвращает, а «Выход» закрывает, но сначала спрашивает о замороженных.</summary>
+    private static void LiveInTheTray(FakePlatform platform, MainWindow window)
+    {
+        platform.Tray.IsAvailable = true;
+        platform.Tray.Vanish();
+        WaitFor(() => platform.Tray.IsShown);
+
+        // Первый раз с объяснением: передумал, потом согласился
+        window.Close();
+        Press(WaitForDialog(window), "CloseButton");
+        WaitFor(() => window.DialogHost.Content is null);
+        Settle();
+        Assert.True(window.IsVisible);
+        window.Close();
+        Press(WaitForDialog(window), "PrimaryButton");
+        WaitFor(() => !window.IsVisible);
+        Assert.True(platform.Settings.IsTrayExplained);
+
+        // У часов списки не рисуются, а о памяти говорит значок
+        var tree = Tree.Of((10, 0, "explorer.exe", 10));
+        void Show(PressureLevel level) => platform.Show(new MonitorFrame(
+            DateTime.UtcNow, tree, [], new MemoryStatus(100, 1, 90, 100), new MemoryPressure(level, PressureLevel.Normal, [])));
+        Show(PressureLevel.Normal);
+        Show(PressureLevel.Critical);
+        WaitFor(() => platform.Tray.Notified.Count == 1);
+        Assert.Contains("Оперативка", platform.Tray.Notified[0], StringComparison.Ordinal);
+        Show(PressureLevel.Normal);
+
+        platform.Tray.Click();
+        WaitFor(() => window.IsVisible);
+        Settle();
+        Assert.Equal(WindowState.Normal, window.WindowState);
+
+        // Во второй раз сразу
+        window.Close();
+        WaitFor(() => !window.IsVisible);
+
+        // «Выход» при спрятанном окне: вопрос виден, а отмена оставляет окно открытым
+        platform.Freeze((20, "chrome.exe"));
+        platform.Tray.ChooseExit();
+        Press(WaitForDialog(window), "CloseButton");
+        WaitFor(() => window.DialogHost.Content is null);
+        Settle();
+        Assert.True(window.IsVisible);
+        platform.Frozen.Clear();
+
+        // Дальше значка снова нет, и крестик закрывает окно, как раньше
+        platform.Tray.Dispose();
     }
 
     private static void CloseWithFrozen(FakePlatform platform, MainWindow window)

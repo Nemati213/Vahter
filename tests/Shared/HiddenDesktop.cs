@@ -1,7 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 
-namespace Vahter.App.Tests;
+namespace Vahter.Tests.Shared;
 
 /// <summary>
 /// Свой рабочий стол Windows для окна теста. На общем столе окно иногда выходило на передний план: клавиши человека

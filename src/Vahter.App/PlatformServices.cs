@@ -1,7 +1,9 @@
 using System.IO;
 using Microsoft.Extensions.DependencyInjection;
 using Vahter.App.Focus;
+using Vahter.App.Shell;
 using Vahter.Core.Actions;
+using Vahter.Core.Desktop;
 using Vahter.Core.Ipc;
 using Vahter.Core.Journal;
 using Vahter.Core.Memory;
@@ -13,6 +15,7 @@ using Vahter.Core.Suspension;
 using Vahter.Core.Tree;
 using Vahter.Core.Usage;
 using Vahter.Native;
+using Vahter.Native.Desktop;
 using Vahter.Native.Focus;
 using Vahter.Native.Pipes;
 
@@ -24,7 +27,7 @@ internal static class PlatformServices
     public static void Register(IServiceCollection services) => Register(services, Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vahter"));
 
-    /// <param name="dataFolder">Где лежат журнал и список замороженных.</param>
+    /// <param name="dataFolder">Где лежат журнал, список замороженных и настройки.</param>
     public static void Register(IServiceCollection services, string dataFolder)
     {
         services.AddSingleton(TimeProvider.System);
@@ -71,6 +74,9 @@ internal static class PlatformServices
             provider.GetRequiredService<IFocusSource>(),
             provider.GetRequiredService<IServiceClient>(),
             provider.GetRequiredService<TimeProvider>()));
+
+        services.AddSingleton<ITrayIcon>(_ => new TrayIcon());
+        services.AddSingleton<IAppSettings>(_ => new JsonAppSettings(GetDataFile(dataFolder, "settings.json")));
 
         services.AddSingleton<Func<RefusalReason, string>>(_ => RefusalText.For);
     }

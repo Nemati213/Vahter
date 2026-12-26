@@ -633,4 +633,25 @@
   <data name="TipShare" xml:space="preserve">
     <value>Вся ширина это самое долгое известное время за этот период. Тёмная часть: окно активно, светлая: просто запущена</value>
   </data>
+  <data name="TrayOpen" xml:space="preserve">
+    <value>Открыть</value>
+  </data>
+  <data name="TrayExit" xml:space="preserve">
+    <value>Выход</value>
+  </data>
+  <data name="TrayTitle" xml:space="preserve">
+    <value>Vahter останется у часов</value>
+  </data>
+  <data name="TrayMessage" xml:space="preserve">
+    <value>Окно уйдёт с экрана, а Vahter продолжит работать: следить за памятью и считать, какое окно активно. Его значок будет у часов, Windows может спрятать его под стрелку. Щёлкните по значку, чтобы открыть окно. Закрыть Vahter совсем: правой кнопкой по значку, «Выход».</value>
+  </data>
+  <data name="TrayHide" xml:space="preserve">
+    <value>Понятно</value>
+  </data>
+  <data name="TrayExitNow" xml:space="preserve">
+    <value>Закрыть совсем</value>
+  </data>
+  <data name="MemoryAlertTitle" xml:space="preserve">
+    <value>Не хватает памяти</value>
+  </data>
 </root>

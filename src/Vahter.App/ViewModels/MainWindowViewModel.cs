@@ -184,7 +184,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public void Start() => _monitor.Start(ActiveInterval);
 
-    /// <summary>Свёрнутое окно ничего не рисует, но следит за памятью.</summary>
+    /// <summary>Свёрнутое или спрятанное к часам окно ничего не рисует, но следит за памятью.</summary>
     public void SetActive(bool isActive)
     {
         if (_isActive == isActive)

@@ -20,6 +20,9 @@ public sealed class ExitGuard(
     private bool _isAsking;
     private bool _isAllowed;
 
+    /// <summary>Ответ уже получен или завершается сеанс Windows: больше ничего не спрашивать.</summary>
+    public bool IsAllowed => _isAllowed;
+
     /// <summary>Закрывать можно сразу: замороженных нет или ответ уже получен.</summary>
     public bool CanExitNow => _isAllowed || (!_isAsking && suspended.GetAll().Count == 0);
 

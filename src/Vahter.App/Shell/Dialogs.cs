@@ -43,6 +43,9 @@ public interface IDialogs
     Task<bool> ChooseCoresAsync(CoresViewModel cores);
 
     Task<ExitAnswer> AskBeforeExitAsync(string message);
+
+    /// <summary>Крестик нажат впервые: рассказать, что Vahter останется у часов.</summary>
+    Task<CloseAnswer> ExplainTrayAsync();
 }
 
 /// <summary>Диалоги внутри окна, как в «Параметрах».</summary>
@@ -87,6 +90,19 @@ public sealed class ContentDialogs : IDialogs
             ContentDialogResult.Primary => ExitAnswer.ResumeAndExit,
             ContentDialogResult.Secondary => ExitAnswer.LeaveFrozen,
             _ => ExitAnswer.Cancel,
+        };
+    }
+
+    public async Task<CloseAnswer> ExplainTrayAsync()
+    {
+        var question = new Question(Strings.TrayTitle, Strings.TrayMessage, Strings.TrayHide, IsDangerous: false);
+        var dialog = Create(question.Title, new QuestionView { DataContext = question }, question.ConfirmText);
+        dialog.SecondaryButtonText = Strings.TrayExitNow;
+        return await ShowAsync(dialog) switch
+        {
+            ContentDialogResult.Primary => CloseAnswer.Hide,
+            ContentDialogResult.Secondary => CloseAnswer.Exit,
+            _ => CloseAnswer.Stay,
         };
     }
 

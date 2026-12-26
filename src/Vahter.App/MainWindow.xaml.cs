@@ -23,9 +23,15 @@ public partial class MainWindow : FluentWindow
     private readonly RowFocus _processFocus;
     private readonly RowFocus _programFocus;
     private readonly TaskbarAlert _alert;
+    private readonly TrayPresence _tray;
+    private bool _isHiding;
 
-    public MainWindow(MainWindowViewModel viewModel, ContentDialogs dialogs, IconLoader icons, ExitGuard exit)
+    // Выбран «Выход», а не крестик
+    private bool _isExiting;
+
+    public MainWindow(MainWindowViewModel viewModel, ContentDialogs dialogs, IconLoader icons, ExitGuard exit, TrayPresence tray)
     {
+        _tray = tray;
         _model = viewModel;
         _icons = icons;
         _exit = exit;
@@ -41,6 +47,10 @@ public partial class MainWindow : FluentWindow
         viewModel.RevealRequested += Reveal;
         viewModel.Memory.CriticalChanged += OnMemoryCritical;
         StateChanged += OnStateChanged;
+        IsVisibleChanged += (_, _) => UpdateActive();
+        tray.OpenRequested += BringToFront;
+        tray.ExitRequested += Exit;
+        tray.Homeless += ReturnToTaskbar;
         Loaded += OnLoaded;
         Application.Current.SessionEnding += (_, _) => _exit.AllowExit();
         foreach (var notice in new[] { viewModel.Memory.Warning, viewModel.Leftovers, viewModel.CaptureProblem, viewModel.Notice })
@@ -51,9 +61,10 @@ public partial class MainWindow : FluentWindow
         MarkSort(ProgramList);
     }
 
-    /// <summary>Показать окно поверх остальных: Vahter попробовали запустить ещё раз.</summary>
+    /// <summary>Показать окно поверх остальных: щёлкнули по значку или попробовали запустить Vahter ещё раз.</summary>
     public void BringToFront()
     {
+        Show();
         Restore();
 
         // Без этого Windows может только подмигнуть кнопкой на панели задач
@@ -94,20 +105,23 @@ public partial class MainWindow : FluentWindow
         ReturnFocus(focus => focus.ReturnToWindow());
     }
 
-    protected override async void OnClosing(CancelEventArgs e)
+    protected override void OnClosing(CancelEventArgs e)
     {
         base.OnClosing(e);
-        if (e.Cancel || _exit.CanExitNow)
+        if (e.Cancel)
             return;
 
-        e.Cancel = true;
-
-        // Свёрнутое окно закрывают с панели задач, и вопрос остался бы невидимым
-        Restore();
-
-        // Не сразу: ответ мог прийти, пока окно ещё внутри прошлого закрытия, и второе Close уронило бы приложение
-        if (await _exit.AskAsync())
-            _ = Dispatcher.BeginInvoke(Close);
+        // Не прямо здесь: пока окно закрывается, показать его снова нельзя
+        if (!_isExiting && !_exit.IsAllowed && _tray.IsShown)
+        {
+            e.Cancel = true;
+            Dispatcher.InvokeAsync(HideToTrayAsync);
+        }
+        else if (!_exit.CanExitNow)
+        {
+            e.Cancel = true;
+            Dispatcher.InvokeAsync(AskBeforeExitAsync);
+        }
     }
 
     /// <summary>Окно переехало на экран с другим масштабом: прежние значки были бы мутными.</summary>
@@ -139,12 +153,70 @@ public partial class MainWindow : FluentWindow
     {
         ButtonNames.Apply(this);
         _model.Start();
+        _tray.Start();
     }
 
     private void OnStateChanged(object? sender, EventArgs e)
     {
         ButtonNames.Apply(this);
-        _model.SetActive(WindowState != WindowState.Minimized);
+        UpdateActive();
+    }
+
+    private void UpdateActive() => _model.SetActive(IsVisible && WindowState != WindowState.Minimized);
+
+    private void Exit()
+    {
+        _isExiting = true;
+        Close();
+    }
+
+    private async Task HideToTrayAsync()
+    {
+        // Открыт другой вопрос: сначала ответ на него
+        if (_isHiding || (!_tray.IsExplained && DialogHost.Content is not null))
+            return;
+
+        _isHiding = true;
+        try
+        {
+            if (!_tray.IsExplained)
+                Restore();
+            var answer = await _tray.AskBeforeHidingAsync();
+            if (answer == CloseAnswer.Exit)
+                Exit();
+            else if (answer == CloseAnswer.Hide && _tray.IsShown)
+                Hide();
+        }
+        finally
+        {
+            _isHiding = false;
+        }
+    }
+
+    private async Task AskBeforeExitAsync()
+    {
+        // У часов или на панели задач вопрос остался бы невидимым
+        if (IsVisible)
+            Restore();
+        else
+            BringToFront();
+
+        if (await _exit.AskAsync())
+            Close();
+        else
+            _isExiting = false;
+    }
+
+    /// <summary>Значка нет, и вернуть спрятанное окно было бы нечем. Кнопка на панели задач никому не мешает.</summary>
+    private void ReturnToTaskbar()
+    {
+        if (IsVisible)
+            return;
+
+        ShowActivated = false;
+        WindowState = WindowState.Minimized;
+        Show();
+        ShowActivated = true;
     }
 
     /// <summary>Окно само не всплывает: человек может быть занят. Открытому окну хватает полосы сверху.</summary>
@@ -152,6 +224,8 @@ public partial class MainWindow : FluentWindow
     {
         if (!isCritical)
             _alert.Stop();
+        else if (!IsVisible)
+            Dispatcher.BeginInvoke(() => _tray.WarnAboutMemory(_model.Memory.Warning.Message)); // текст появится сразу после события
         else if (!IsActive)
             _alert.Start();
     }

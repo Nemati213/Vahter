@@ -5,6 +5,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="..\Shared\HiddenDesktop.cs" Link="HiddenDesktop.cs" />
     <Compile Include="..\Shared\SteppedTime.cs" Link="SteppedTime.cs" />
   </ItemGroup>
 

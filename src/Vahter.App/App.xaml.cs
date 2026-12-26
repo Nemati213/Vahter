@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Vahter.App.Focus;
 using Vahter.App.Resources;
 using Vahter.App.Shell;
+using Vahter.Core.Desktop;
 
 namespace Vahter.App;
 
@@ -43,6 +44,9 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         _instance?.StopListening();
+
+        // Здесь, а не вместе со службами: окно значка может закрыть только поток, который его создал
+        _services?.GetRequiredService<ITrayIcon>().Dispose();
 
         // Не в потоке интерфейса: остановка монитора может ждать свой последний кадр
         if (_services is { } services)

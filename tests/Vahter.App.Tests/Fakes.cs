@@ -5,6 +5,7 @@ using Vahter.App.Lists;
 using Vahter.App.Shell;
 using Vahter.App.ViewModels;
 using Vahter.Core.Actions;
+using Vahter.Core.Desktop;
 using Vahter.Core.Ipc;
 using Vahter.Core.Monitoring;
 using Vahter.Core.Processes;
@@ -98,6 +99,16 @@ internal sealed class FakeDialogs(bool answer) : IDialogs
         return Task.FromResult(answer);
     }
 
+    public CloseAnswer OnClose { get; set; } = CloseAnswer.Hide;
+
+    public int TrayExplained { get; private set; }
+
+    public Task<CloseAnswer> ExplainTrayAsync()
+    {
+        TrayExplained++;
+        return Task.FromResult(OnClose);
+    }
+
     public Task<ExitAnswer> AskBeforeExitAsync(string message)
     {
         ExitMessages.Add(message);
@@ -109,6 +120,52 @@ internal sealed class FakeDialogs(bool answer) : IDialogs
         Asked.Add(question);
         return Task.FromResult(answer);
     }
+}
+
+/// <summary>Значок, которого никто не видит. По умолчанию его «не дают» поставить, и окно закрывается как обычно.</summary>
+internal sealed class FakeTray : ITrayIcon
+{
+    public event Action? OpenRequested;
+
+    public event Action? ExitRequested;
+
+    public event Action? Vanished;
+
+    public bool IsAvailable { get; set; }
+
+    public bool IsShown { get; private set; }
+
+    public int Attempts { get; private set; }
+
+    public TrayTexts? Texts { get; private set; }
+
+    public List<string> Notified { get; } = [];
+
+    public bool TryShow(TrayTexts texts)
+    {
+        Attempts++;
+        Texts = texts;
+        return IsShown = IsAvailable;
+    }
+
+    public void Notify(string title, string text) => Notified.Add(text);
+
+    public void Click() => OpenRequested?.Invoke();
+
+    public void ChooseExit() => ExitRequested?.Invoke();
+
+    public void Vanish()
+    {
+        IsShown = false;
+        Vanished?.Invoke();
+    }
+
+    public void Dispose() => IsShown = false;
+}
+
+internal sealed class FakeSettings : IAppSettings
+{
+    public bool IsTrayExplained { get; set; }
 }
 
 internal sealed class ManualTime : TimeProvider
@@ -190,6 +247,10 @@ internal sealed class FakePlatform
 
     public DemoService Service { get; } = new();
 
+    public FakeTray Tray { get; } = new();
+
+    public FakeSettings Settings { get; } = new();
+
     public void Register(IServiceCollection services)
     {
         services.AddSingleton<IProcessMonitor>(this);
@@ -198,6 +259,8 @@ internal sealed class FakePlatform
         services.AddSingleton<ISuspendedProcessStore>(this);
         services.AddSingleton<IProcessAccess>(this);
         services.AddSingleton<IServiceClient>(Service);
+        services.AddSingleton<ITrayIcon>(Tray);
+        services.AddSingleton<IAppSettings>(Settings);
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<Func<RefusalReason, string>>(_ => reason => $"<{reason}>");
     }
