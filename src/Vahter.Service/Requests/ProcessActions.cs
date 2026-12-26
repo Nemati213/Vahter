@@ -70,7 +70,7 @@ internal sealed class ProcessActions : IDisposable
     public void Dispose() => _snapshots.Dispose();
 
     private ProcessController Create(int session) => new(
-        new ProtectionPolicy(_inspector, _context with { SessionId = session }),
+        new ProtectionPolicy(_inspector, _context with { SessionId = session, MustKnowOwner = true }),
         new ProcessAccess(),
         _snapshots,
         _inspector,

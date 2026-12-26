@@ -59,14 +59,21 @@ internal static class PlatformServices
             provider.GetRequiredService<IMemoryPressureEvaluator>(),
             provider.GetRequiredService<IProcessDescriber>(),
             provider.GetRequiredService<TimeProvider>()));
-        services.AddSingleton<IProcessController>(provider => new ProcessController(
-            provider.GetRequiredService<IProtectionPolicy>(),
-            provider.GetRequiredService<IProcessAccess>(),
-            new NtProcessSnapshotSource(provider.GetRequiredService<TimeProvider>()),
-            provider.GetRequiredService<IProcessInspector>(),
-            provider.GetRequiredService<IActionJournal>(),
-            provider.GetRequiredService<ISuspendedProcessStore>(),
-            provider.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<IProcessController>(provider =>
+        {
+            var time = provider.GetRequiredService<TimeProvider>();
+            var inspector = provider.GetRequiredService<IProcessInspector>();
+            var suspended = provider.GetRequiredService<ISuspendedProcessStore>();
+            var own = new ProcessController(
+                provider.GetRequiredService<IProtectionPolicy>(),
+                provider.GetRequiredService<IProcessAccess>(),
+                new NtProcessSnapshotSource(time),
+                inspector,
+                provider.GetRequiredService<IActionJournal>(),
+                suspended,
+                time);
+            return new ServiceAssistedController(own, provider.GetRequiredService<IServiceClient>(), suspended, inspector, time);
+        });
 
         services.AddSingleton<IServiceClient>(provider => new PipeClient(provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton<IFocusSource>(_ => new FocusWatcher());

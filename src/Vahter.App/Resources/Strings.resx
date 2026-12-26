@@ -675,4 +675,16 @@
   <data name="MemoryAlertTitle" xml:space="preserve">
     <value>Не хватает памяти</value>
   </data>
+  <data name="AccessDeniedServiceOff" xml:space="preserve">
+    <value>{0}: нужны права администратора. Это могла бы сделать служба Vahter, но действия ей не разрешены</value>
+  </data>
+  <data name="AccessDeniedForService" xml:space="preserve">
+    <value>{0}: Windows не дала это сделать даже службе Vahter</value>
+  </data>
+  <data name="SettingsServiceOn" xml:space="preserve">
+    <value>Служба Vahter может закрывать и замораживать программы, запущенные от администратора. Системные процессы она не трогает</value>
+  </data>
+  <data name="SettingsServiceOff" xml:space="preserve">
+    <value>Закрыть программу, запущенную от администратора, Vahter обычно может и сам. Заморозить её или сменить ей приоритет могла бы служба Vahter, но ей это не разрешено. Разрешение даёт администратор при установке службы</value>
+  </data>
 </root>

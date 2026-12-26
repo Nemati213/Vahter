@@ -230,6 +230,32 @@ public sealed class ProtectionPolicyTests
         Assert.Equal(texts.Count, texts.Distinct().Count());
     }
 
+    [Theory]
+    [InlineData(ProcessAction.Kill)]
+    [InlineData(ProcessAction.KillTree)]
+    [InlineData(ProcessAction.Suspend)]
+    [InlineData(ProcessAction.Resume)]
+    [InlineData(ProcessAction.SetPriority)]
+    [InlineData(ProcessAction.SetAffinity)]
+    public void Process_of_windows_itself_is_never_touched(ProcessAction action)
+    {
+        // Обычная программа, но от имени SYSTEM и в сеансе человека. У приложения на неё нет прав, а у службы есть
+        var system = Facts(App) with { IsOwnedByUser = false };
+        AssertVerdict(system, action, VerdictKind.Refused, RefusalReason.SystemOwned);
+        AssertVerdict(system, action, VerdictKind.Refused, RefusalReason.SystemOwned, Context with { MustKnowOwner = true });
+    }
+
+    [Fact]
+    public void Service_does_not_touch_a_process_whose_owner_is_unknown()
+    {
+        var service = Context with { MustKnowOwner = true };
+        AssertVerdict(Facts(App), ProcessAction.Kill, VerdictKind.Refused, RefusalReason.Unknown, service);
+        AssertVerdict(Facts(App) with { IsOwnedByUser = true }, ProcessAction.Kill, VerdictKind.Allowed, RefusalReason.None, service);
+
+        // Приложение не видит хозяина программ, запущенных от администратора, и дальше его остановит сама Windows
+        AssertVerdict(Facts(App), ProcessAction.Kill, VerdictKind.Allowed, RefusalReason.None);
+    }
+
     private static ProcessFacts Facts(string? path) => new()
     {
         Key = new ProcessKey(500, 1),

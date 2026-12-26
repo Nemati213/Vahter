@@ -23,6 +23,7 @@
                 </TextBlock.Style>
             </TextBlock>
             <TextBlock Margin="0,24,0,0" Text="{x:Static res:Strings.SettingsTray}" TextWrapping="Wrap" />
+            <TextBlock Margin="0,16,0,0" Text="{Binding ServiceText}" TextWrapping="Wrap" />
         </StackPanel>
     </ScrollViewer>
 </UserControl>

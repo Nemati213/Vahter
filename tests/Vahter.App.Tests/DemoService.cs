@@ -15,6 +15,8 @@ internal sealed class DemoService : IServiceClient
     /// <summary>Не null: служба на всё отвечает этой ошибкой.</summary>
     public ServiceError? Error { get; set; }
 
+    public bool ActionsEnabled { get; set; }
+
     public HistoryState State { get; set; } = HistoryState.Ready;
 
     /// <summary>По каким часам служба знает, что ещё не наступило.</summary>
@@ -47,7 +49,7 @@ internal sealed class DemoService : IServiceClient
         return Error is { } error ? new ErrorResponse(request.Id, error) : request switch
         {
             GetStatusRequest => new StatusResponse(request.Id, new ServiceStatus(
-                Key(1).StartedAtUtc, ProcessEventOrigin.Etw, LostEvents: 0, ActionsEnabled: false, State, HistoryBytes: 13_000_000)),
+                Key(1).StartedAtUtc, ProcessEventOrigin.Etw, LostEvents: 0, ActionsEnabled, State, HistoryBytes: 13_000_000)),
             GetTopConsumersRequest x => new TopConsumersResponse(x.Id, new TopConsumers(Rows(x), GapsIn(x.Range, TimeSpan.FromMinutes(1)))),
             GetProcessHistoryRequest x => new ProcessHistoryResponse(x.Id, History(x.Key, x.Range)),
             GetMemoryEventsRequest x => new MemoryEventsResponse(x.Id, [.. Shortages(x.Range)]),

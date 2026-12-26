@@ -3,17 +3,23 @@
 Файл хранить в UTF-8 с BOM.
 
   powershell -NoProfile -ExecutionPolicy Bypass -File tools\install-service.ps1
+  ... -Actions Allow           разрешить службе закрывать и замораживать программы, запущенные от администратора
+  ... -Actions Deny            запретить. Без ключа всё остаётся как было, а при первой установке действия запрещены
   ... -Uninstall               убрать службу и её файлы, историю оставить
   ... -Uninstall -RemoveData   убрать и историю
 
 До установки собрать: dotnet build src/Vahter.Service -c Release
 
 Что меняется: служба Vahter (запускается вместе с Windows), папка Program Files\Vahter и папка ProgramData\Vahter.
-Больше ничего. Закрывать процессы через службу нельзя: --allow-actions не передаётся.
+Больше ничего.
+
+Что значит -Actions Allow: просить службу сможет любая программа, запущенная под вашей учётной записью, а не только Vahter.
+Системные процессы, Defender и сам Vahter служба не тронет никогда, а каждое действие запишет в журнал.
 #>
 param(
     [switch]$Uninstall,
     [switch]$RemoveData,
+    [ValidateSet('Keep', 'Allow', 'Deny')][string]$Actions = 'Keep',
     # Кому служба отвечает. Если при запросе прав введён чужой пароль, это уже другой пользователь, поэтому SID передаётся явно
     [string]$UserSid = ''
 )
@@ -36,15 +42,22 @@ $isAdmin = ([Security.Principal.WindowsPrincipal]$me).IsInRole([Security.Princip
 if (-not $UserSid) { $UserSid = $me.User.Value }
 if ($UserSid -notmatch '^S-1-(5-21|12-1)-[0-9-]+$') { throw "«$UserSid» не учётная запись пользователя" }
 
+# Командную строку службы читать может каждый, а менять только администратор
+function Test-ActionsAllowed {
+    $path = (Get-CimInstance Win32_Service -Filter "Name='$name'").PathName
+    return [bool]($path -match ' --allow-actions(\s|$)')
+}
+
 if (-not $isAdmin) {
-    $arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -UserSid $UserSid"
+    $arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -UserSid $UserSid -Actions $Actions"
     if ($Uninstall) { $arguments += ' -Uninstall' }
     if ($RemoveData) { $arguments += ' -RemoveData' }
     $elevated = Start-Process powershell.exe -Verb RunAs -ArgumentList $arguments -Wait -PassThru
     if ($elevated.ExitCode -ne 0) { Write-Output 'Не получилось, причина была в открывшемся окне'; exit 1 }
 
     $service = Get-Service -Name $name -ErrorAction SilentlyContinue
-    if ($service) { Write-Output "Служба ${name}: $($service.Status)" } else { Write-Output "Службы $name нет" }
+    if ($service) { Write-Output "Служба ${name}: $($service.Status), действия над процессами: $(if (Test-ActionsAllowed) { 'разрешены' } else { 'запрещены' })" }
+    else { Write-Output "Службы $name нет" }
     exit 0
 }
 
@@ -77,6 +90,9 @@ function Remove-VahterFiles {
 }
 
 try {
+    # До удаления: потом прежнее решение узнать будет негде
+    $allow = $Actions -eq 'Allow' -or ($Actions -eq 'Keep' -and (Test-ActionsAllowed))
+
     Remove-VahterService
     Remove-VahterFiles
 
@@ -92,7 +108,9 @@ try {
     New-Item -ItemType Directory -Path $target | Out-Null
     Copy-Item -Path (Join-Path $source '*') -Destination $target -Recurse -Exclude '*.xml'
 
-    New-Service -Name $name -BinaryPathName "`"$exe`" --user $UserSid" -StartupType Automatic -DisplayName 'Vahter' `
+    $command = "`"$exe`" --user $UserSid"
+    if ($allow) { $command += ' --allow-actions' }
+    New-Service -Name $name -BinaryPathName $command -StartupType Automatic -DisplayName 'Vahter' `
         -Description 'Собирает историю нагрузки и время работы программ для приложения Vahter' | Out-Null
 
     # Упала: через минуту запустить снова. Флаг нужен, потому что после сбоя служба выходит сама, с кодом 1
@@ -105,7 +123,7 @@ try {
     Start-Sleep -Seconds 3
     $service = Get-Service -Name $name
     if ($service.Status -ne 'Running') { throw "Служба не удержалась: $($service.Status). Причина в журнале Windows «Приложение», источник Vahter" }
-    Write-Output 'Служба Vahter установлена и работает'
+    Write-Output "Служба Vahter установлена и работает, действия над процессами: $(if ($allow) { 'разрешены' } else { 'запрещены' })"
     exit 0
 }
 catch {

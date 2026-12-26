@@ -19,6 +19,7 @@ public sealed class ProtectionPolicy : IProtectionPolicy
     private readonly int _sessionId;
     private readonly SystemFolders _folders;
     private readonly HashSet<ProcessKey> _ancestors;
+    private readonly bool _mustKnowOwner;
 
     public ProtectionPolicy(IProcessInspector inspector, ProtectionContext context)
     {
@@ -30,6 +31,7 @@ public sealed class ProtectionPolicy : IProtectionPolicy
         _sessionId = context.SessionId;
         _folders = new SystemFolders(context);
         _ancestors = [.. context.Ancestors];
+        _mustKnowOwner = context.MustKnowOwner;
     }
 
     public ProtectionVerdict Check(ProcessKey key, ProcessAction action)
@@ -75,12 +77,19 @@ public sealed class ProtectionPolicy : IProtectionPolicy
         if (facts.SessionId is { } session && session != _sessionId)
             return ProtectionVerdict.Refuse(RefusalReason.OtherSession);
 
+        // Процесс самой Windows бывает и в сеансе человека
+        if (facts.IsOwnedByUser == false)
+            return ProtectionVerdict.Refuse(RefusalReason.SystemOwned);
+
         // Процесс есть, но открыть его Windows не дала: известен только путь
         if (path is not null && facts is { IsCritical: null, IsProtected: null, SessionId: null })
             return ProtectionVerdict.Refuse(impostor ? RefusalReason.Impostor : RefusalReason.SystemOwned);
 
-        if (path is null || facts.IsCritical is null || facts.IsProtected is null || facts.SessionId is null)
+        if (path is null || facts.IsCritical is null || facts.IsProtected is null || facts.SessionId is null
+            || (_mustKnowOwner && facts.IsOwnedByUser is null))
+        {
             return ProtectionVerdict.Refuse(RefusalReason.Unknown);
+        }
 
         // Имя при запуске не узнали: файл могли переименовать, и по одному пути системный процесс не отличить
         if (string.IsNullOrWhiteSpace(facts.ImageName) || ImagePath.IsShortName(facts.ImageName))

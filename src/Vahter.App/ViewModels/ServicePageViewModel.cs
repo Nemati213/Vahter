@@ -146,7 +146,7 @@ public abstract partial class ServicePageViewModel(IServiceClient client, IUiThr
             var refusal => (null, Explain(refusal)),
         };
 
-    protected static string Explain(ServiceResponse response) => (response as ErrorResponse)?.Error switch
+    internal static string Explain(ServiceResponse response) => (response as ErrorResponse)?.Error switch
     {
         ServiceError.Unavailable => Strings.ServiceUnavailable,
         ServiceError.UntrustedServer => Strings.ServiceUntrusted,

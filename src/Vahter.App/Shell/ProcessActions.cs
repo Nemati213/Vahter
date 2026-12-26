@@ -1,6 +1,7 @@
 using Vahter.App.Resources;
 using Vahter.App.ViewModels;
 using Vahter.Core.Actions;
+using Vahter.Core.Ipc;
 using Vahter.Core.Monitoring;
 using Vahter.Core.Processes;
 using Vahter.Core.Protection;
@@ -14,6 +15,7 @@ public sealed class ProcessActions(
     IProcessAccess access,
     IProcessDescriber describer,
     IProcessMonitor monitor,
+    IServiceClient service,
     IDialogs dialogs,
     Notice notice,
     Func<RefusalReason, string> reasonText)
@@ -131,7 +133,7 @@ public sealed class ProcessActions(
             .DistinctBy(item => item.Key)
             .ToList());
         monitor.RequestRefresh();
-        ReportTree(name, results);
+        await ReportTreeAsync(name, results);
     }
 
     private static bool CanClose(TreePlan plan) => plan.RootVerdict.Kind != VerdictKind.Refused;
@@ -148,13 +150,13 @@ public sealed class ProcessActions(
 
     private Task<PathLine> FindPathAsync(ProcessKey key) => Task.Run(() => new PathLine(describer.Describe(key).ImagePath));
 
-    private void ReportTree(string name, List<TreeResultItem> items)
+    private async Task ReportTreeAsync(string name, List<TreeResultItem> items)
     {
         var closed = items.Count(item => item.Result.Outcome is ActionOutcome.Done or ActionOutcome.AlreadyExited);
         if (closed == 0)
         {
             // Не закрылся корень, значит не тронут никто: важно не число, а почему
-            Report(name, items[0].Result, Strings.KillDone, Strings.KillFailed);
+            await ReportAsync(name, items[0].Result, Strings.KillDone, Strings.KillFailed);
             return;
         }
 
@@ -184,10 +186,10 @@ public sealed class ProcessActions(
         }
 
         monitor.RequestRefresh();
-        Report(name, result, done, failed);
+        await ReportAsync(name, result, done, failed);
     }
 
-    private void Report(string name, ActionResult result, string done, string failed)
+    private async Task ReportAsync(string name, ActionResult result, string done, string failed)
     {
         switch (result.Outcome)
         {
@@ -198,7 +200,7 @@ public sealed class ProcessActions(
                 notice.Show(InfoBarSeverity.Informational, Format.Text(Strings.AlreadyExited, name));
                 break;
             case ActionOutcome.AccessDenied:
-                notice.Show(InfoBarSeverity.Error, Format.Text(Strings.AccessDenied, name));
+                notice.Show(InfoBarSeverity.Error, Format.Text(await ExplainDeniedAsync(), name));
                 break;
             case ActionOutcome.Failed:
                 notice.Show(InfoBarSeverity.Error, Format.Text(failed, name));
@@ -208,6 +210,15 @@ public sealed class ProcessActions(
                 break;
         }
     }
+
+    /// <summary>Прав не хватило, и служба не помогла. Человеку надо знать, можно ли это исправить.</summary>
+    private async Task<string> ExplainDeniedAsync() =>
+        await service.SendAsync(new GetStatusRequest(1), CancellationToken.None) switch
+        {
+            StatusResponse { Status.ActionsEnabled: false } => Strings.AccessDeniedServiceOff,
+            StatusResponse => Strings.AccessDeniedForService,
+            _ => Strings.AccessDenied,
+        };
 
     private void Refuse(string name, RefusalReason reason) =>
         notice.Show(InfoBarSeverity.Warning, Format.Text(Strings.Refused, name, reasonText(reason)));

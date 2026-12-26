@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Security.Principal;
 using Vahter.Core.Actions;
 using Vahter.Core.Processes;
 using Vahter.Core.Protection;
@@ -152,4 +153,25 @@ public sealed class ProcessInspectorTests
         using var source = new NtProcessSnapshotSource(TimeProvider.System);
         return source.Capture().Processes.First(p => match(p)).Key;
     }
+
+    [Fact]
+    public void Owner_of_own_process_is_a_person()
+    {
+        Assert.True(_inspector.Inspect(CurrentProcessKey.Get())?.IsOwnedByUser);
+    }
+
+    [Theory]
+    [InlineData("S-1-5-21-1-2-3-1001", true)]
+    [InlineData("S-1-5-21-1-2-3-500", true)]
+    [InlineData("S-1-12-1-1-2-3-4", true)]
+    [InlineData("S-1-5-18", false)]
+    [InlineData("S-1-5-19", false)]
+    [InlineData("S-1-5-20", false)]
+    [InlineData("S-1-5-80-1-2-3-4-5", false)]
+    [InlineData("S-1-5-90-0-1", false)]
+    [InlineData("S-1-5-96-0-1", false)]
+    [InlineData("S-1-5-32-544", false)]
+    [InlineData("S-1-1-0", false)]
+    public void Only_ordinary_accounts_are_people(string sid, bool expected) =>
+        Assert.Equal(expected, ProcessInspector.IsAccount(new SecurityIdentifier(sid)));
 }

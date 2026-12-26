@@ -23,4 +23,10 @@ public sealed record ProtectionContext(
     /// PID которого она не знает. null: защищён только <see cref="SelfPid"/>.
     /// </summary>
     public string? VahterDirectory { get; init; }
+
+    /// <summary>
+    /// Чей процесс неизвестно, значит отказ. Нужно службе: приложению Windows сама не даст тронуть системный процесс,
+    /// а у службы права на это есть.
+    /// </summary>
+    public bool MustKnowOwner { get; init; }
 }

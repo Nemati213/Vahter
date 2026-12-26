@@ -129,6 +129,6 @@ public sealed class CoresTests : IAsyncDisposable
         _platform.Alive[Tree.Key(5)] = new FakeProcess(Tree.Key(5)) { Affinity = affinity };
 
     private Task ChooseAsync(FakeDialogs dialogs) =>
-        new ProcessActions(_platform, _platform, _platform, _platform, dialogs, _notice, reason => $"<{reason}>")
+        new ProcessActions(_platform, _platform, _platform, _platform, _platform.Service, dialogs, _notice, reason => $"<{reason}>")
             .ChooseCoresAsync(Tree.Key(5), "a.exe");
 }

@@ -1,5 +1,8 @@
+using System.Globalization;
+using Vahter.App.Resources;
 using Vahter.App.Shell;
 using Vahter.Core.Actions;
+using Vahter.Core.Ipc;
 using Vahter.Core.Protection;
 using Wpf.Ui.Controls;
 
@@ -88,7 +91,22 @@ public sealed class ProcessActionsTests : IAsyncDisposable
         await Actions(new FakeDialogs(true)).KillTreeAsync([Tree.Key(5)], "a.exe");
 
         Assert.Equal(InfoBarSeverity.Error, _notice.Severity);
-        Assert.Equal("a.exe: нужны права администратора", _notice.Message);
+        Assert.StartsWith("a.exe: нужны права администратора", _notice.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(ServiceError.Unavailable, false, nameof(Strings.AccessDenied))]
+    [InlineData(null, false, nameof(Strings.AccessDeniedServiceOff))]
+    [InlineData(null, true, nameof(Strings.AccessDeniedForService))]
+    public async Task Denied_action_tells_whether_the_service_could_help(ServiceError? error, bool isAllowed, string expected)
+    {
+        _platform.Service.Error = error;
+        _platform.Service.ActionsEnabled = isAllowed;
+        _platform.Answer = ActionResult.AccessDenied;
+        await Actions(new FakeDialogs(true)).KillAsync(Tree.Key(5), "a.exe");
+
+        Assert.Equal(InfoBarSeverity.Error, _notice.Severity);
+        Assert.Equal(Format.Text(Strings.ResourceManager.GetString(expected, CultureInfo.InvariantCulture)!, "a.exe"), _notice.Message);
     }
 
     [Fact]
@@ -143,5 +161,5 @@ public sealed class ProcessActionsTests : IAsyncDisposable
     public ValueTask DisposeAsync() => _platform.DisposeAsync();
 
     private ProcessActions Actions(FakeDialogs dialogs) =>
-        new(_platform, _platform, _platform, _platform, dialogs, _notice, reason => $"<{reason}>");
+        new(_platform, _platform, _platform, _platform, _platform.Service, dialogs, _notice, reason => $"<{reason}>");
 }

@@ -128,7 +128,7 @@ public sealed class TrayTests : IDisposable
     {
         var autostart = new FakeAutostart();
         var notice = new Notice();
-        var settings = new SettingsViewModel(autostart, notice);
+        var settings = new SettingsViewModel(autostart, new DemoService(), notice);
         settings.Refresh();
         Assert.False(settings.IsAutostart);
         Assert.Empty(autostart.Asked);
@@ -155,10 +155,27 @@ public sealed class TrayTests : IDisposable
     public void Refused_autostart_does_not_pretend_to_be_on()
     {
         var notice = new Notice();
-        var settings = new SettingsViewModel(new FakeAutostart { IsRefused = true }, notice) { IsAutostart = true };
+        var settings = new SettingsViewModel(new FakeAutostart { IsRefused = true }, new DemoService(), notice) { IsAutostart = true };
 
         Assert.False(settings.IsAutostart);
         Assert.Equal(Strings.AutostartFailed, notice.Message);
+    }
+
+    [Fact]
+    public void Settings_tell_what_the_service_may_do()
+    {
+        var service = new DemoService();
+        var settings = new SettingsViewModel(new FakeAutostart(), service, new Notice());
+        settings.Refresh();
+        Assert.Equal(Strings.SettingsServiceOff, settings.ServiceText);
+
+        service.ActionsEnabled = true;
+        settings.Refresh();
+        Assert.Equal(Strings.SettingsServiceOn, settings.ServiceText);
+
+        service.Error = Core.Ipc.ServiceError.Unavailable;
+        settings.Refresh();
+        Assert.Equal(Strings.ServiceUnavailable, settings.ServiceText);
     }
 
     private void Retry(int times)

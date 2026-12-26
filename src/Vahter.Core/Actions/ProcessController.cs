@@ -17,10 +17,10 @@ public sealed class ProcessController : IProcessController
     private const int RetryNeeded = 1237;
 
     private const int MaxRepeatedSnapshots = 3;
-    private const int ExitPollMilliseconds = 50;
+    internal const int ExitPollMilliseconds = 50;
 
     // Столько ждём выхода закрытых: на одно действие, а не на каждый процесс дерева
-    private static readonly TimeSpan ExitPatience = TimeSpan.FromSeconds(1);
+    internal static readonly TimeSpan ExitPatience = TimeSpan.FromSeconds(1);
 
     private readonly IProtectionPolicy _policy;
     private readonly IProcessAccess _access;

@@ -20,4 +20,7 @@ public sealed record ProcessFacts
     public bool? IsProtected { get; init; }
 
     public int? SessionId { get; init; }
+
+    /// <summary>Хозяин процесса обычная учётная запись, а не сама Windows. null, если узнать не дали.</summary>
+    public bool? IsOwnedByUser { get; init; }
 }

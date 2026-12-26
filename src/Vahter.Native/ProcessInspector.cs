@@ -1,6 +1,8 @@
+using System.Security.Principal;
 using Microsoft.Win32.SafeHandles;
 using Vahter.Core.Processes;
 using Windows.Win32;
+using Windows.Win32.Security;
 
 namespace Vahter.Native;
 
@@ -38,6 +40,7 @@ public sealed class ProcessInspector : IProcessInspector
             IsCritical = PInvoke.IsProcessCritical(handle, out var critical) ? (bool)critical : null,
             IsProtected = ReadProtection(handle),
             SessionId = PInvoke.ProcessIdToSessionId((uint)key.Pid, out var session) ? (int)session : null,
+            IsOwnedByUser = ReadOwner(handle) is { } owner ? IsAccount(owner) : null,
         };
     }
 
@@ -57,6 +60,26 @@ public sealed class ProcessInspector : IProcessInspector
         key.Pid == SystemPid
             ? "System"
             : Path.GetFileName(ImagePaths.ToLongPath(ImagePaths.ToDosPath(nativeName)) ?? nativeName) ?? string.Empty;
+
+    /// <summary>Люди и администраторы. SYSTEM, служебные записи и учётные записи окон Windows сюда не входят.</summary>
+    internal static bool IsAccount(SecurityIdentifier owner) =>
+        owner.IsAccountSid() || owner.Value.StartsWith("S-1-12-1-", StringComparison.Ordinal);
+
+    private static unsafe SecurityIdentifier? ReadOwner(SafeProcessHandle handle)
+    {
+        if (!PInvoke.OpenProcessToken(handle, TOKEN_ACCESS_MASK.TOKEN_QUERY, out var token))
+            return null;
+
+        using (token)
+        {
+            // Сам SID ложится в этот же буфер, структура только указывает на него
+            var size = (uint)(sizeof(TOKEN_USER) + SecurityIdentifier.MaxBinaryLength);
+            var user = stackalloc byte[(int)size];
+            return PInvoke.GetTokenInformation(token, TOKEN_INFORMATION_CLASS.TokenUser, user, size, out _)
+                ? new SecurityIdentifier((nint)((TOKEN_USER*)user)->User.Sid.Value)
+                : null;
+        }
+    }
 
     private static unsafe bool? ReadProtection(SafeProcessHandle handle)
     {

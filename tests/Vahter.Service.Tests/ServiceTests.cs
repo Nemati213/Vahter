@@ -3,8 +3,10 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Vahter.Core.Actions;
 using Vahter.Core.History;
 using Vahter.Core.Ipc;
+using Vahter.Core.Journal;
 using Vahter.Core.Processes;
 using Vahter.Core.Protection;
+using Vahter.Core.Suspension;
 using Vahter.Native;
 using Vahter.Native.Events;
 using Vahter.Native.Pipes;
@@ -129,6 +131,47 @@ public sealed class ServiceTests : IDisposable
         }
 
         Assert.True(target.TicksGrow());
+    }
+
+    [Fact]
+    public async Task App_without_rights_gets_help_from_the_service()
+    {
+        using var target = TestTargetProcess.Start("--ticks");
+        await using var service = Start(allowActions: true);
+        using var snapshots = new NtProcessSnapshotSource(TimeProvider.System);
+        var inspector = new ProcessInspector();
+        var suspended = new JsonSuspendedProcessStore(Path.Combine(_folder.Root, "app-suspended.json"));
+
+        // Всё настоящее, кроме прав: Windows будто бы не даёт приложению тронуть процесс
+        var own = new ProcessController(
+            new ProtectionPolicy(inspector, ProtectionContexts.Create()),
+            new NoRights(),
+            snapshots,
+            inspector,
+            new JsonLinesActionJournal(Path.Combine(_folder.Root, "app-journal.jsonl"), TimeProvider.System),
+            suspended,
+            TimeProvider.System);
+        Assert.Equal(ActionResult.AccessDenied, own.Suspend(target.Key, ActionInitiator.User));
+        var app = new ServiceAssistedController(own, service.Client, suspended, inspector, TimeProvider.System);
+
+        Assert.Equal(ActionResult.Done, app.Suspend(target.Key, ActionInitiator.User));
+        Assert.True(target.TicksStand());
+        Assert.NotNull(suspended.Find(target.Key));
+
+        Assert.Equal(ActionResult.Done, app.Resume(target.Key, ActionInitiator.User));
+        Assert.True(target.TicksGrow());
+        Assert.Empty(suspended.GetAll());
+
+        Assert.Equal(ActionResult.Done, app.Kill(target.Key, ActionInitiator.User));
+        Assert.True(target.HasExited);
+    }
+
+    private sealed class NoRights : IProcessAccess
+    {
+        private readonly ProcessAccess _access = new();
+
+        public IVerifiedProcess? OpenVerified(ProcessKey key, ProcessRights rights) =>
+            rights == ProcessRights.None ? _access.OpenVerified(key, rights) : new VerifiedProcess(key, null);
     }
 
     [Fact]
