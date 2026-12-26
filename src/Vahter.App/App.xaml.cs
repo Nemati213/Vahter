@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
 using Microsoft.Extensions.DependencyInjection;
+using Vahter.App.Focus;
 using Vahter.App.Resources;
 using Vahter.App.Shell;
 
@@ -35,6 +36,7 @@ public partial class App : Application
         var window = _services.GetRequiredService<MainWindow>();
         MainWindow = window;
         window.Show();
+        _services.GetRequiredService<FocusReporter>().Start();
         _instance.OnShowRequested(() => Dispatcher.BeginInvoke(window.BringToFront));
     }
 

@@ -1,6 +1,8 @@
 using System.IO;
 using Microsoft.Extensions.DependencyInjection;
+using Vahter.App.Focus;
 using Vahter.Core.Actions;
+using Vahter.Core.Ipc;
 using Vahter.Core.Journal;
 using Vahter.Core.Memory;
 using Vahter.Core.Monitoring;
@@ -9,7 +11,10 @@ using Vahter.Core.Programs;
 using Vahter.Core.Protection;
 using Vahter.Core.Suspension;
 using Vahter.Core.Tree;
+using Vahter.Core.Usage;
 using Vahter.Native;
+using Vahter.Native.Focus;
+using Vahter.Native.Pipes;
 
 namespace Vahter.App;
 
@@ -58,6 +63,13 @@ internal static class PlatformServices
             provider.GetRequiredService<IProcessInspector>(),
             provider.GetRequiredService<IActionJournal>(),
             provider.GetRequiredService<ISuspendedProcessStore>(),
+            provider.GetRequiredService<TimeProvider>()));
+
+        services.AddSingleton<IServiceClient>(provider => new PipeClient(provider.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<IFocusSource>(_ => new FocusWatcher());
+        services.AddSingleton(provider => new FocusReporter(
+            provider.GetRequiredService<IFocusSource>(),
+            provider.GetRequiredService<IServiceClient>(),
             provider.GetRequiredService<TimeProvider>()));
 
         services.AddSingleton<Func<RefusalReason, string>>(_ => RefusalText.For);

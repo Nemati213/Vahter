@@ -11,6 +11,10 @@ internal sealed class SteppedTime : TimeProvider
 
     public DateTime Now => Start.AddTicks(Interlocked.Read(ref _elapsed));
 
+    public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+    public override long GetTimestamp() => Interlocked.Read(ref _elapsed);
+
     public override DateTimeOffset GetUtcNow() => Now;
 
     public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
@@ -20,7 +24,18 @@ internal sealed class SteppedTime : TimeProvider
         return timer;
     }
 
-    /// <summary>Ждёт, пока кто-нибудь заведёт таймер, и доводит часы до его срока.</summary>
+    /// <summary>Ждёт, пока кто-нибудь заведёт таймер ровно на этот срок.</summary>
+    public void WaitFor(TimeSpan timeout) => Assert.True(SpinWait.SpinUntil(
+        () => { lock (_gate) return _timers.Any(x => x.Due == _elapsed + timeout.Ticks); }, TimeSpan.FromSeconds(30)));
+
+    /// <summary>Ждёт такой таймер и доводит часы до его срока.</summary>
+    public void Expire(TimeSpan timeout)
+    {
+        WaitFor(timeout);
+        Advance(timeout);
+    }
+
+    /// <summary>Ждёт, пока кто-нибудь заведёт таймер, и двигает часы.</summary>
     public void Advance(TimeSpan time)
     {
         Assert.True(SpinWait.SpinUntil(() => { lock (_gate) return _timers.Count > 0; }, TimeSpan.FromSeconds(30)));
