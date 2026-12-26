@@ -55,7 +55,8 @@ public sealed class SingleInstanceTests
         Assert.True(crashed.Join(Limit));
         lost!.StopListening();
 
-        Assert.Equal(StartOutcome.First, Start(TimeSpan.Zero, out var next));
+        // Join возвращается чуть раньше, чем Windows освобождает мьютекс потока, поэтому с запасом, как и в приложении
+        Assert.Equal(StartOutcome.First, Start(Limit, out var next));
         next!.Dispose();
     }
 

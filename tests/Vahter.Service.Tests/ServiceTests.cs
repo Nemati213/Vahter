@@ -37,6 +37,8 @@ public sealed class ServiceTests : IDisposable
     [Fact]
     public async Task Program_gets_into_the_history_with_both_times()
     {
+        // Своя копия: время считается по файлу, а обычного подопытного могут запустить и соседние тесты
+        var path = _folder.AddTarget("Program", "program.exe");
         ProcessKey key;
         await using (var service = Start())
         {
@@ -44,25 +46,26 @@ public sealed class ServiceTests : IDisposable
             Assert.Equal((HistoryState.Ready, false, ProcessEventOrigin.Snapshots), (status.History, status.ActionsEnabled, status.Events));
             Assert.InRange(DateTime.UtcNow - status.StartedAtUtc, TimeSpan.Zero, Patience);
 
-            using var target = TestTargetProcess.Start("--memory", "200");
+            using var target = TestTargetProcess.StartFile(path, "--memory", "200");
             key = target.Key;
-            await WaitAsync(async () => await RowAsync(service) is not null);
+            await WaitAsync(async () => await RowAsync(service, path) is not null);
 
             var now = DateTime.UtcNow;
             FocusInterval[] focus = [new(now.AddSeconds(-0.5), now, key), new(now, now.AddSeconds(0.1), new ProcessKey(1, 1))];
             Assert.Equal(1, (await service.AskAsync<FocusResponse>(new ReportFocusRequest(0, focus))).Accepted);
 
-            // Окно засчитывается только вместе с временем самой программы, поэтому не сразу
-            await WaitAsync(async () => (await RowAsync(service))!.Active > TimeSpan.Zero);
-            Assert.True((await RowAsync(service))!.Running >= TimeSpan.FromSeconds(0.5));
+            // Окно засчитывается только вместе с временем самой программы, поэтому не сразу. За две секунды служба успевает
+            // и снять нагрузку подопытного: отсчёт времени и снимок идут раз в секунду в одном цикле
+            await WaitAsync(async () =>
+                await RowAsync(service, path) is { } row && row.Active > TimeSpan.Zero && row.Running >= TimeSpan.FromSeconds(2));
         }
 
         await using var store = HistoryStore.Open(Path.Combine(Data, "history.db"), TimeProvider.System);
         var top = await store.Reader.GetTopAsync(Around, LoadKind.Memory, 500, Cancel);
         var load = Assert.Single(top.Rows, x => x.Key == key);
-        Assert.Equal(TargetPath, load.ImagePath, ignoreCase: true);
+        Assert.Equal(path, load.ImagePath, ignoreCase: true);
         Assert.True(load.PeakPrivateBytes > 200L << 20);
-        Assert.Single((await store.Usage.ReadAsync(Around, 500, Cancel)).Rows, x => IsTarget(x) && x.Active > TimeSpan.Zero);
+        Assert.Single((await store.Usage.ReadAsync(Around, 500, Cancel)).Rows, x => IsProgram(x, path) && x.Active > TimeSpan.Zero);
     }
 
     [Fact]
@@ -157,12 +160,10 @@ public sealed class ServiceTests : IDisposable
         await Assert.ThrowsAsync<IOException>(() => RunAsync(windows.Sources, Path.Combine(_folder.Root, "Other"), false, Cancel));
     }
 
-    private static string TargetPath => Path.Combine(AppContext.BaseDirectory, "Vahter.TestTarget.exe");
+    private static bool IsProgram(UsageRow row, string path) => row.Program.Path.Equals(path, StringComparison.OrdinalIgnoreCase);
 
-    private static bool IsTarget(UsageRow row) => row.Program.Path.Equals(TargetPath, StringComparison.OrdinalIgnoreCase);
-
-    private static async Task<UsageRow?> RowAsync(RunningService service) =>
-        (await service.AskAsync<UsageResponse>(new GetUsageRequest(0, Around))).Report.Rows.FirstOrDefault(IsTarget);
+    private static async Task<UsageRow?> RowAsync(RunningService service, string path) =>
+        (await service.AskAsync<UsageResponse>(new GetUsageRequest(0, Around))).Report.Rows.FirstOrDefault(x => IsProgram(x, path));
 
     private static async Task WaitAsync(Func<Task<bool>> condition)
     {

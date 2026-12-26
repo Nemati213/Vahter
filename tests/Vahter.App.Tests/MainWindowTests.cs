@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
@@ -25,16 +26,18 @@ public sealed class MainWindowTests
     public void Window_shows_both_pages_and_real_dialogs_without_binding_errors()
     {
         Exception? error = null;
-        var thread = new Thread(() => error = Record.Exception(ShowWindow));
+        using var desktop = new HiddenDesktop();
+        var thread = new Thread(() => error = Record.Exception(() =>
+        {
+            desktop.Enter();
+            ShowWindow();
+        }));
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
 
         Assert.True(thread.Join(TimeSpan.FromSeconds(60)));
         Assert.Null(error);
     }
-
-    [ThreadStatic]
-    private static bool _isOwnInput;
 
     private static void ShowWindow()
     {
@@ -45,7 +48,7 @@ public sealed class MainWindowTests
         PresentationTraceSources.DataBindingSource.Switch.Level = SourceLevels.Warning;
         PresentationTraceSources.DataBindingSource.Listeners.Add(errors);
 
-        var application = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        var application = CreateWithoutStartup();
         application.InitializeComponent();
         var platform = new FakePlatform();
         var services = AppServices.Build(platform.Register);
@@ -56,13 +59,6 @@ public sealed class MainWindowTests
         window.ShowActivated = false;
         window.ShowInTaskbar = false;
         window.Show();
-
-        // За компьютером может работать человек: его клавиши не должны менять исход
-        InputManager.Current.PreProcessInput += (_, e) =>
-        {
-            if (!_isOwnInput && e.StagingItem.Input is KeyEventArgs or TextCompositionEventArgs)
-                e.Cancel();
-        };
 
         var tree = Tree.Of((10, 0, "explorer.exe", 10), (20, 10, "chrome.exe", 100));
         var program = new ProgramSummary
@@ -99,6 +95,23 @@ public sealed class MainWindowTests
         Assert.Empty(errors.Messages);
     }
 
+    /// <summary>
+    /// WPF сама ставит App.OnStartup в очередь. Здесь он открыл бы второе, настоящее окно, а при запущенном Vahter
+    /// уступил бы ему и выключил приложение посреди теста.
+    /// </summary>
+    private static App CreateWithoutStartup()
+    {
+        var posted = new List<DispatcherOperation>();
+        void Remember(object? sender, DispatcherHookEventArgs e) => posted.Add(e.Operation);
+
+        var hooks = Dispatcher.CurrentDispatcher.Hooks;
+        hooks.OperationPosted += Remember;
+        var application = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        hooks.OperationPosted -= Remember;
+        Assert.True(Assert.Single(posted).Abort());
+        return application;
+    }
+
     private static void CheckNamesAndWidths(MainWindow window)
     {
         Assert.False(window.DialogHost.Focusable);
@@ -127,7 +140,10 @@ public sealed class MainWindowTests
         Assert.DoesNotContain(Descendants(list).OfType<System.Windows.Shapes.Rectangle>(), line => line.Fill is SolidColorBrush { Color: var color } && color == Colors.White);
     }
 
-    /// <summary>Фокус идёт за строкой, ждёт её на списке, если она за краем, и переходит к соседней, если она исчезла.</summary>
+    /// <summary>
+    /// Фокус идёт за строкой, ждёт её на списке, если она за краем, и переходит к соседней, если она исчезла.
+    /// Выбор к соседней не переходит, иначе «Закрыть» целилось бы в процесс, который человек не выбирал.
+    /// </summary>
     private static void FollowTheRow(FakePlatform platform, MainWindow window, MainWindowViewModel model)
     {
         var all = Enumerable.Range(1, 80).Select(pid => (Pid: pid, Parent: 0, Name: $"q{pid}", Megabytes: 1000 - pid)).ToList();
@@ -144,21 +160,34 @@ public sealed class MainWindowTests
         Show([.. all.Select(row => row.Pid == 3 ? row with { Megabytes = 990 } : row)]);
         Assert.Equal(3, FocusedPid());
 
-        Show([.. all.Select(row => row.Pid == 3 ? row with { Megabytes = 1 } : row)]);
+        var sunk = all.Select(row => row.Pid == 3 ? row with { Megabytes = 1 } : row).ToList();
+        Show([.. sunk]);
         Assert.True(window.ProcessList.IsKeyboardFocusWithin);
         var source = PresentationSource.FromVisual(window)!;
-        _isOwnInput = true;
         InputManager.Current.ProcessInput(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, Key.Left) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
-        _isOwnInput = false;
         Settle();
         Assert.Equal(3, FocusedPid());
 
         ReturnAndPickAnotherRow(window, model);
 
-        Show([.. all.Where(row => row.Pid != 3)]);
-        Assert.Null(model.Selected);
-        Assert.Equal(80, FocusedPid());
+        // После клавиатуры WPF сам выделяет строку, на которую перешёл фокус, после мыши нет
+        foreach (var lastUsed in new InputDevice[] { Mouse.PrimaryDevice, Keyboard.PrimaryDevice })
+        {
+            SetMostRecentInputDevice(InputManager.Current, lastUsed);
+            Show([.. sunk.Where(row => row.Pid != 3)]);
+            Assert.Null(model.Selected);
+            Assert.Equal(80, FocusedPid());
+
+            // Строка вернулась, например из свёрнутой ветки: выбор помнят, пока человек не выбрал другую
+            Show([.. sunk]);
+            Assert.Equal(3, model.Selected?.Key.Pid);
+            window.ProcessList.UpdateLayout();
+            ((UIElement)window.ProcessList.ItemContainerGenerator.ContainerFromItem(model.Selected!)).Focus();
+        }
     }
+
+    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "set_MostRecentInputDevice")]
+    private static extern void SetMostRecentInputDevice(InputManager manager, InputDevice device);
 
     /// <summary>Вернулся в окно и сразу выбрал другую строку, а кадр пришёл раньше отложенного возврата фокуса.</summary>
     private static void ReturnAndPickAnotherRow(MainWindow window, MainWindowViewModel model)

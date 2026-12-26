@@ -115,9 +115,16 @@ internal sealed class RowFocus(ListView list)
             return;
 
         list.UpdateLayout();
-        if (_row is not null && list.ItemContainerGenerator.ContainerFromItem(_row) is UIElement row)
-            row.Focus();
-        else
+        if (_row is null || list.ItemContainerGenerator.ContainerFromItem(_row) is not UIElement row)
+        {
             list.Focus();
+            return;
+        }
+
+        // После клавиатуры ListBox сам выделяет строку, если фокус пришёл на неё изнутри списка. Место завершённого
+        // процесса заняла соседняя строка, и «Закрыть» целилось бы в неё. Поэтому фокус приходит как бы снаружи
+        if (!ReferenceEquals(list.SelectedItem, _row))
+            Keyboard.ClearFocus();
+        row.Focus();
     }
 }
