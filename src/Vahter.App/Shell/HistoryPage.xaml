@@ -6,19 +6,6 @@
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              Focusable="False">
     <UserControl.Resources>
-        <Style x:Key="Secondary" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="12" />
-            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
-            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-        </Style>
-        <Style x:Key="MainLine" TargetType="Rectangle">
-            <Setter Property="Fill" Value="{DynamicResource AccentFillColorDefaultBrush}" />
-            <Style.Triggers>
-                <DataTrigger Binding="{Binding Path=(SystemParameters.HighContrast)}" Value="True">
-                    <Setter Property="Fill" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}" />
-                </DataTrigger>
-            </Style.Triggers>
-        </Style>
         <Style x:Key="ChartStyle" TargetType="charts:ChartView">
             <Setter Property="LineBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
             <Setter Property="GridBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
@@ -29,75 +16,6 @@
                     <Setter Property="GridBrush" Value="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}" />
                 </DataTrigger>
             </Style.Triggers>
-        </Style>
-        <Style x:Key="Segments" TargetType="ListBox">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Margin" Value="0,0,16,8" />
-            <Setter Property="ItemContainerStyle" Value="{DynamicResource Segment}" />
-            <Setter Property="ItemsPanel">
-                <Setter.Value>
-                    <ItemsPanelTemplate>
-                        <StackPanel Orientation="Horizontal" />
-                    </ItemsPanelTemplate>
-                </Setter.Value>
-            </Setter>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ListBox">
-                        <Border Background="{DynamicResource ControlFillColorDefaultBrush}"
-                                BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
-                                BorderThickness="1"
-                                CornerRadius="4">
-                            <ItemsPresenter />
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-        <Style x:Key="Segment" TargetType="ListBoxItem">
-            <Setter Property="FocusVisualStyle" Value="{DynamicResource DefaultControlFocusVisualStyle}" />
-            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
-            <Setter Property="FontSize" Value="12" />
-            <Setter Property="Height" Value="30" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ListBoxItem">
-                        <Border x:Name="Back" Background="Transparent" CornerRadius="3">
-                            <Grid>
-                                <ContentPresenter Margin="12,0" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                <Rectangle x:Name="Pill"
-                                           Width="16"
-                                           Height="3"
-                                           VerticalAlignment="Bottom"
-                                           Fill="{DynamicResource AccentFillColorDefaultBrush}"
-                                           RadiusX="1.5"
-                                           RadiusY="1.5"
-                                           Visibility="Collapsed" />
-                            </Grid>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Back" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
-                            </Trigger>
-                            <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="Back" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
-                                <Setter TargetName="Pill" Property="Visibility" Value="Visible" />
-                            </Trigger>
-                            <!-- В контрастных темах заливка выше прозрачна, и выбор не видно -->
-                            <MultiDataTrigger>
-                                <MultiDataTrigger.Conditions>
-                                    <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource Self}}" Value="True" />
-                                    <Condition Binding="{Binding Path=(SystemParameters.HighContrast)}" Value="True" />
-                                </MultiDataTrigger.Conditions>
-                                <Setter TargetName="Back" Property="Background" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}" />
-                                <Setter TargetName="Pill" Property="Visibility" Value="Collapsed" />
-                                <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}" />
-                            </MultiDataTrigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
         </Style>
     </UserControl.Resources>
 
@@ -142,13 +60,13 @@
                         <ListBoxItem Content="{x:Static res:Strings.KindIo}" />
                     </ListBox>
                     <StackPanel Margin="0,0,0,8" Orientation="Horizontal">
-                        <ui:Button Height="32" Appearance="Transparent" AutomationProperties.Name="{x:Static res:Strings.Earlier}" BorderThickness="0" Command="{Binding EarlierCommand}" ToolTip="{x:Static res:Strings.Earlier}" ToolTipService.ShowOnDisabled="True">
+                        <ui:Button AutomationProperties.Name="{x:Static res:Strings.Earlier}" Command="{Binding EarlierCommand}" Style="{StaticResource ArrowButton}">
                             <ui:Button.Icon>
                                 <ui:FontIcon FontFamily="{StaticResource SegoeFluentIcons}" FontSize="12" Glyph="&#xE76B;" />
                             </ui:Button.Icon>
                         </ui:Button>
                         <TextBlock Margin="4,0" VerticalAlignment="Center" FontSize="12" Text="{Binding RangeText}" />
-                        <ui:Button Height="32" Appearance="Transparent" AutomationProperties.Name="{x:Static res:Strings.Later}" BorderThickness="0" Command="{Binding LaterCommand}" ToolTip="{x:Static res:Strings.Later}" ToolTipService.ShowOnDisabled="True">
+                        <ui:Button AutomationProperties.Name="{x:Static res:Strings.Later}" Command="{Binding LaterCommand}" Style="{StaticResource ArrowButton}">
                             <ui:Button.Icon>
                                 <ui:FontIcon FontFamily="{StaticResource SegoeFluentIcons}" FontSize="12" Glyph="&#xE76C;" />
                             </ui:Button.Icon>
@@ -157,20 +75,7 @@
                 </WrapPanel>
 
                 <DockPanel Grid.Row="1" Margin="0,0,12,8">
-                    <TextBlock Margin="0,0,8,0" VerticalAlignment="Center" FontFamily="{StaticResource SegoeFluentIcons}" FontSize="12">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock">
-                                <Setter Property="Text" Value="&#xE73E;" />
-                                <Setter Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsStale}" Value="True">
-                                        <Setter Property="Text" Value="&#xE7BA;" />
-                                        <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
+                    <TextBlock Style="{StaticResource StatusGlyph}" />
                     <TextBlock Style="{StaticResource Secondary}" Text="{Binding StatusText}" ToolTip="{Binding StatusText}" />
                 </DockPanel>
 
@@ -222,7 +127,6 @@
                                  FontSize="12"
                                  ItemContainerStyle="{StaticResource ListRow}"
                                  ItemsSource="{Binding Rows}"
-                                 PreviewKeyDown="OnListKeyDown"
                                  ScrollViewer.CanContentScroll="True"
                                  SelectedItem="{Binding Selected, Mode=TwoWay}"
                                  SelectionMode="Single"

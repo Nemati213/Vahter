@@ -76,6 +76,19 @@ public static class Format
             : Text(Strings.PeriodSeveralDays, day, Clock(from), to.Date == now.Date ? Strings.Today : to.ToString("d MMMM", Russian), Clock(to));
     }
 
+    public static string Date(DateOnly day) => day.ToString("d MMMM", Russian);
+
+    public static string DayOfWeek(DateOnly day) => day.ToString("dddd", Russian);
+
+    /// <summary>Время работы: секунды здесь лишние.</summary>
+    public static string Minutes(TimeSpan time) => time.TotalMinutes switch
+    {
+        <= 0 => Text(Strings.UnitWholeMinutes, 0),
+        < 1 => Strings.UnitUnderMinute,
+        < 60 => Text(Strings.UnitWholeMinutes, time.Minutes),
+        _ => Text(Strings.UnitHours, (int)time.TotalHours, time.Minutes),
+    };
+
     public static string Duration(TimeSpan time) => time.TotalSeconds switch
     {
         < 60 => Text(Strings.UnitSeconds, time.TotalSeconds.ToString(time.TotalSeconds < 10 ? "0.0" : "0", Russian)),

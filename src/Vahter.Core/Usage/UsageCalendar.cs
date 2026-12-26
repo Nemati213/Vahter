@@ -11,6 +11,9 @@ public static class UsageCalendar
     /// <summary>Менять можно без пересчёта истории: она лежит четвертями часа.</summary>
     public const int DayStartHour = 5;
 
+    /// <summary>Сколько дней хранится время работы программ.</summary>
+    public const int KeptDays = 90;
+
     /// <summary>К какому дню относится это время. В три часа ночи это ещё вчера.</summary>
     public static DateOnly DayOf(DateTime utc, TimeZoneInfo zone)
     {

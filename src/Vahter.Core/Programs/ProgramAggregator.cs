@@ -74,8 +74,10 @@ public sealed class ProgramAggregator : IProgramAggregator
         return path.ToUpperInvariant();
     }
 
-    private static bool IsShellOrRuntime(string imageName)
+    /// <summary>Оболочка или среда: по имени файла не понять, что за программа внутри.</summary>
+    public static bool IsShellOrRuntime(string imageName)
     {
+        ArgumentNullException.ThrowIfNull(imageName);
         var name = imageName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? imageName[..^4] : imageName;
 
         // У Python номер версии бывает прямо в имени: python3.12.exe

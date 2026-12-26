@@ -307,6 +307,12 @@
                         <TextBlock Margin="4,0,12,0" VerticalAlignment="Center" Text="{x:Static res:Strings.PageHistory}" />
                     </StackPanel>
                 </ListBoxItem>
+                <ListBoxItem AutomationProperties.Name="{x:Static res:Strings.PageUsage}" Style="{StaticResource NavItem}" ToolTip="{x:Static res:Strings.PageUsage}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Width="40" VerticalAlignment="Center" FontFamily="{StaticResource SegoeFluentIcons}" FontSize="16" Text="&#xE916;" TextAlignment="Center" />
+                        <TextBlock Margin="4,0,12,0" VerticalAlignment="Center" Text="{x:Static res:Strings.PageUsage}" />
+                    </StackPanel>
+                </ListBoxItem>
         </ListBox>
 
         <Border Grid.Row="1"
@@ -393,7 +399,12 @@
                                    DataContext="{Binding History}"
                                    Visibility="{Binding DataContext.IsHistoryPage, RelativeSource={RelativeSource AncestorType=ui:FluentWindow}, Converter={StaticResource WhenTrue}}" />
 
-                <Grid Grid.Row="2" Margin="12,0,4,0" Visibility="{Binding IsHistoryPage, Converter={StaticResource WhenFalse}}">
+                <shell:UsagePage x:Name="UsagePage"
+                                 Grid.Row="2"
+                                 DataContext="{Binding Usage}"
+                                 Visibility="{Binding DataContext.IsUsagePage, RelativeSource={RelativeSource AncestorType=ui:FluentWindow}, Converter={StaticResource WhenTrue}}" />
+
+                <Grid Grid.Row="2" Margin="12,0,4,0" Visibility="{Binding IsListPage, Converter={StaticResource WhenTrue}}">
                     <ui:ListView x:Name="ProcessList"
                                  Padding="0"
                                  BorderThickness="0"

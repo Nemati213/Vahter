@@ -63,6 +63,29 @@ public sealed class EventSourceTests : IDisposable
     }
 
     [Fact]
+    public async Task Late_event_brings_the_path_the_snapshot_could_not_ask()
+    {
+        // Снимок увидел процесс раньше события, а спросить путь уже не у кого: он закрылся
+        ImagePaths.TryQueryByPid(Environment.ProcessId, out var own);
+        _snapshots.Alive = [First, Second];
+        await using var source = new EtwEventSource(_trace, _snapshots, key => key == First ? null : FakePath(key), _time);
+        await using var events = source.ReadAllAsync(Cancel).GetAsyncEnumerator(Cancel);
+        Assert.Null((await Next<ProcessStarted>(events)).ImagePath);
+        Assert.Equal(FakePath(Second), (await Next<ProcessStarted>(events)).ImagePath);
+
+        _trace.Start(Second, own!);
+        _trace.Start(First, own!);
+        var again = await Next<ProcessStarted>(events);
+        Assert.Equal(First, again.Key);
+        Assert.Equal(Environment.ProcessPath, again.ImagePath, ignoreCase: true);
+
+        // Одного раза хватит
+        _trace.Start(First, own!);
+        _trace.Stop(First, 7);
+        Assert.Equal(First, (await Next<ProcessExited>(events)).Key);
+    }
+
+    [Fact]
     public async Task Loss_becomes_a_gap_and_the_missed_are_found()
     {
         _snapshots.Alive = [First];

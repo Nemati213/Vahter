@@ -174,10 +174,50 @@ public sealed class MainWindowTests
         Press(window, Key.Escape);
         Assert.Null(history.Moment);
 
+        ShowUsage(window, model);
         model.PageIndex = 0;
         WaitFor(() => window.ProcessList.IsVisible);
         model.Selected = model.Processes.First(row => row.Key == Tree.Key(20));
         Settle();
+    }
+
+    private static void ShowUsage(MainWindow window, MainWindowViewModel model)
+    {
+        var list = window.UsagePage.List;
+        model.PageIndex = 3;
+        WaitFor(() => model.Usage.Rows.Count > 0);
+        Assert.False(window.HistoryPage.IsVisible);
+        Assert.False(window.ProcessList.IsVisible);
+        Assert.Equal("Время работы", window.TitleText.Text);
+
+        foreach (var (width, height) in new[] { (720.0, 480.0), (1200, 760) })
+        {
+            (window.Width, window.Height) = (width, height);
+            Settle();
+            window.UpdateLayout();
+            Assert.True(list.ActualHeight >= 90, $"{width}: список {list.ActualHeight}");
+        }
+
+        // «Не меньше» в заголовке это половина смысла числа под ним: обрезать его нельзя
+        var columns = ((System.Windows.Controls.GridView)list.View).Columns;
+        foreach (var (column, text) in new[] { (1, Strings.ColumnActiveAtLeast), (2, Strings.ColumnRunningAtLeast) })
+        {
+            var header = (System.Windows.Controls.GridViewColumnHeader)columns[column].Header;
+            var shown = Descendants(header).OfType<System.Windows.Controls.TextBlock>().First();
+            var natural = new System.Windows.Controls.TextBlock { Text = text, FontSize = shown.FontSize, FontFamily = shown.FontFamily, FontWeight = shown.FontWeight };
+            natural.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            Assert.True(natural.DesiredSize.Width + header.Padding.Right <= columns[column].Width, $"{text}: {natural.DesiredSize.Width} в {columns[column].Width}");
+        }
+
+        // Фоновые появились, а фокус остался на своей строке
+        list.UpdateLayout();
+        ((UIElement)list.ItemContainerGenerator.ContainerFromIndex(1)).Focus();
+        var focused = ((FrameworkElement)Keyboard.FocusedElement).DataContext;
+        var before = model.Usage.Rows.Count;
+        model.Usage.ShowBackground = true;
+        Settle();
+        Assert.True(model.Usage.Rows.Count > before);
+        Assert.Same(focused, ((FrameworkElement)Keyboard.FocusedElement).DataContext);
     }
 
     /// <summary>В шаблоне WPF-UI на стыке полос прокрутки две белые линии. Сменится имя шаблона, и они вернутся.</summary>

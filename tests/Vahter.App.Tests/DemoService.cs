@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.IO;
 using Vahter.Core.History;
 using Vahter.Core.Ipc;
 using Vahter.Core.Processes;
@@ -15,6 +16,15 @@ internal sealed class DemoService : IServiceClient
     public ServiceError? Error { get; set; }
 
     public HistoryState State { get; set; } = HistoryState.Ready;
+
+    /// <summary>По каким часам служба знает, что ещё не наступило.</summary>
+    public TimeProvider Time { get; init; } = TimeProvider.System;
+
+    /// <summary>Какую долю времени приложение было открыто и рассказывало об активном окне.</summary>
+    public double FocusShare { get; set; } = 0.9;
+
+    /// <summary>Не null: такой ответ о времени работы вместо выдуманного.</summary>
+    public UsageReport? Report { get; set; }
 
     /// <summary>Чего служба ждёт, прежде чем ответить на следующие запросы.</summary>
     public Task? Before { get; set; }
@@ -41,6 +51,7 @@ internal sealed class DemoService : IServiceClient
             GetTopConsumersRequest x => new TopConsumersResponse(x.Id, new TopConsumers(Rows(x), GapsIn(x.Range, TimeSpan.FromMinutes(1)))),
             GetProcessHistoryRequest x => new ProcessHistoryResponse(x.Id, History(x.Key, x.Range)),
             GetMemoryEventsRequest x => new MemoryEventsResponse(x.Id, [.. Shortages(x.Range)]),
+            GetUsageRequest x => new UsageResponse(x.Id, Report ?? Usage(x.Range)),
             _ => new ErrorResponse(request.Id, ServiceError.BadRequest),
         };
     }
@@ -82,6 +93,40 @@ internal sealed class DemoService : IServiceClient
                 _ => row.ReadBytes + row.WriteBytes,
             }).Take(request.Limit),
         ];
+    }
+
+    private UsageReport Usage(TimeRange range)
+    {
+        var now = Time.GetUtcNow().UtcDateTime;
+        var passed = range with { ToUtc = range.ToUtc < now ? range.ToUtc : now };
+        var gaps = GapsIn(passed, TimeSpan.FromMinutes(1));
+        var away = Sum(GapReason.Away);
+        var worked = passed.Duration - away - Sum(GapReason.NotRunning);
+        var programs = new (string Path, double Running, double Active)[]
+        {
+            (@"C:\Program Files\Google\Chrome\Application\chrome.exe", 0.95, 0.38),
+            (@"D:\Games\Example\game.exe", 0.22, 0.2),
+            (@"C:\Apps\Telegram.exe", 1, 0.09),
+            (@"C:\Program Files\Python\python.exe", 0.3, 0.02),
+            (@"C:\Windows\explorer.exe", 1, 0.0004),
+            (@"C:\ProgramData\Microsoft\Windows Defender\Platform\MsMpEng.exe", 1, 0),
+            (@"C:\Windows\System32\SearchIndexer.exe", 1, 0),
+        };
+        return new UsageReport(
+            [
+                .. programs.Select(program => new UsageRow(
+                    new UsageProgram(program.Path.ToUpperInvariant(), Path.GetFileName(program.Path), program.Path),
+                    worked * program.Running,
+                    worked * (program.Active * FocusShare),
+                    program.Active > 0)),
+            ],
+            Omitted: 0,
+            worked,
+            worked * FocusShare,
+            away);
+
+        TimeSpan Sum(GapReason reason) =>
+            gaps.Where(gap => gap.Reason == reason).Aggregate(TimeSpan.Zero, (sum, gap) => sum + gap.Range.Duration);
     }
 
     private static ProcessHistory History(ProcessKey key, TimeRange range)

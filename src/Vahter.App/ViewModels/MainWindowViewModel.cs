@@ -25,6 +25,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 {
     private const int ProgramsPage = 1;
     private const int HistoryPage = 2;
+    private const int UsagePage = 3;
     private const long HoldMilliseconds = 3000;
 
     // Кадры приходят раз в секунду или в пять, поэтому между чистками всегда меньше минуты
@@ -77,6 +78,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         ISuspendedProcessStore suspended,
         ProcessActions actions,
         HistoryViewModel history,
+        UsageViewModel usage,
         IIconLoader icons,
         Notice notice,
         IUiThread ui,
@@ -89,6 +91,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _ui = ui;
         _time = time;
         History = history;
+        Usage = usage;
         Notice = notice;
         Memory = new MemoryViewModel(time);
         _layout = new ProcessTreeLayout(PathOf, key => _frozen.Contains(key));
@@ -123,6 +126,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public HistoryViewModel History { get; }
 
+    public UsageViewModel Usage { get; }
+
     public Notice Notice { get; }
 
     public Notice Leftovers { get; } = new();
@@ -135,18 +140,29 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public SortOrder CurrentSort => IsProgramsPage ? _programSort : _query.Sort;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsProcessesPage), nameof(IsProgramsPage), nameof(IsHistoryPage), nameof(PageTitle))]
+    [NotifyPropertyChangedFor(nameof(IsListPage), nameof(IsProcessesPage), nameof(IsProgramsPage), nameof(IsHistoryPage), nameof(IsUsagePage), nameof(PageTitle))]
     public partial int PageIndex { get; set; }
 
     public bool HasSelection => Selected is not null;
 
-    public bool IsProcessesPage => !IsProgramsPage && !IsHistoryPage;
+    /// <summary>Страница со списком живых процессов, а не с историей.</summary>
+    public bool IsListPage => !HasNoList(PageIndex);
+
+    public bool IsProcessesPage => IsListPage && !IsProgramsPage;
 
     public bool IsProgramsPage => PageIndex == ProgramsPage;
 
     public bool IsHistoryPage => PageIndex == HistoryPage;
 
-    public string PageTitle => IsHistoryPage ? Strings.PageHistory : IsProgramsPage ? Strings.PagePrograms : Strings.PageProcesses;
+    public bool IsUsagePage => PageIndex == UsagePage;
+
+    public string PageTitle => PageIndex switch
+    {
+        ProgramsPage => Strings.PagePrograms,
+        HistoryPage => Strings.PageHistory,
+        UsagePage => Strings.PageUsage,
+        _ => Strings.PageProcesses,
+    };
 
     [ObservableProperty]
     public partial string SearchText { get; set; } = "";
@@ -176,7 +192,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         _isActive = isActive;
         _monitor.SetInterval(isActive ? ActiveInterval : HiddenInterval);
-        History.SetShown(isActive && IsHistoryPage);
+        ShowServicePages();
         if (isActive)
         {
             _pump.Request();
@@ -321,6 +337,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             await _actions.ResumeAsync(process.Key, process.ImageName);
     }
 
+    private static bool HasNoList(int page) => page is HistoryPage or UsagePage;
+
+    private void ShowServicePages()
+    {
+        History.SetShown(_isActive && IsHistoryPage);
+        Usage.SetShown(_isActive && IsUsagePage);
+    }
+
     private string? PathOf(ProcessKey key) => _describer.Describe(key).ImagePath;
 
     private bool HasProcess() => IsProcessesPage && Selected is not null;
@@ -335,7 +359,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     partial void OnPageIndexChanged(int value)
     {
         _shownPage = value;
-        History.SetShown(_isActive && IsHistoryPage);
+        ShowServicePages();
         KillCommand.NotifyCanExecuteChanged();
         KillTreeCommand.NotifyCanExecuteChanged();
         ToggleFreezeCommand.NotifyCanExecuteChanged();
@@ -348,6 +372,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         _query = _query with { Search = value.Trim() };
         History.Search = _query.Search;
+        Usage.Search = _query.Search;
         _pump.Request();
     }
 
@@ -422,7 +447,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         // Списков на экране нет, но дерево нужно и тут: по нему предлагают разморозку после сбоя
         var page = _shownPage;
-        if (page == HistoryPage)
+        if (HasNoList(page))
             return new ScreenFrame(frame, _query, null, null);
 
         _frozen = [.. _suspended.GetAll().Select(process => process.Key)];

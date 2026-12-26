@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using Vahter.App.ViewModels;
 
 namespace Vahter.App.Shell;
 
@@ -10,10 +11,38 @@ namespace Vahter.App.Shell;
 /// </summary>
 internal sealed class RowFocus(ListView list)
 {
+    /// <summary>Для страницы, которую наполняет служба: следит за её списком сам.</summary>
+    public static RowFocus ForPage(FrameworkElement page, ListView list)
+    {
+        var focus = new RowFocus(list);
+        page.DataContextChanged += (_, e) =>
+        {
+            if (e.OldValue is ServicePageViewModel old)
+                old.RowsChanging -= focus.Keep;
+            if (e.NewValue is ServicePageViewModel model)
+                model.RowsChanging += focus.Keep;
+        };
+        list.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key is Key.Up or Key.Down or Key.PageUp or Key.PageDown)
+                focus.BeforeArrow();
+        };
+        return focus;
+    }
+
     private object? _row;
     private int _index;
     private bool _isHeld;
     private bool _isAway;
+
+    /// <param name="isStarting">true перед обновлением списка, false после.</param>
+    public void Keep(bool isStarting)
+    {
+        if (isStarting)
+            BeforeChange();
+        else
+            AfterChange();
+    }
 
     public void BeforeChange()
     {

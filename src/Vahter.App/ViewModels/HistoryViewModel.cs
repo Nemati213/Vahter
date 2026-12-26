@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
 using Vahter.App.Charts;
 using Vahter.App.Lists;
 using Vahter.App.Resources;
@@ -12,29 +11,18 @@ using Vahter.Core.Processes;
 
 namespace Vahter.App.ViewModels;
 
-/// <summary>
-/// Кто и когда грузил ноутбук. Спрашивает службу, только пока страница на экране. Служба не ответила:
-/// прежние данные остаются с пометкой, а если их не было, вместо графика причина словами.
-/// </summary>
-public sealed partial class HistoryViewModel : ObservableObject, IDisposable
+/// <summary>Кто и когда грузил ноутбук.</summary>
+public sealed partial class HistoryViewModel : ServicePageViewModel
 {
-    /// <summary>Служба пишет на диск раз в минуту, чаще спрашивать незачем.</summary>
-    internal static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(30);
-
     /// <summary>Стрелку в списке держат нажатой: спрашивать про каждую строку по пути не надо.</summary>
     internal static readonly TimeSpan PickDelay = TimeSpan.FromMilliseconds(150);
 
     private static readonly TimeSpan[] Periods = [TimeSpan.FromHours(1), TimeSpan.FromDays(1), TimeSpan.FromDays(7)];
 
-    private readonly IServiceClient _client;
-    private readonly IUiThread _ui;
-    private readonly TimeProvider _time;
     private readonly MergedRows<ProcessKey, HistoryData, HistoryRow> _rows;
 
     // Всё ниже только для потока интерфейса
-    private CancellationTokenSource _refreshing = new();
     private CancellationTokenSource _picking = new();
-    private ITimer? _timer;
     private Answer? _shown;
     private ProcessKey? _picked;
     private bool _isApplying;
@@ -43,52 +31,19 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
     private DateTime? _end;
 
     public HistoryViewModel(IServiceClient client, IIconLoader icons, IUiThread ui, TimeProvider time)
+        : base(client, ui, time)
     {
-        _client = client;
-        _ui = ui;
-        _time = time;
         _rows = new(data => data.Consumer.Key, key => new HistoryRow(key, icons));
     }
 
-    /// <summary>true перед обновлением списка, false после: страница возвращает фокус на место.</summary>
-    public event Action<bool>? RowsChanging;
-
     public ObservableCollection<HistoryRow> Rows => _rows.Rows;
-
-    /// <summary>Час, сутки или неделя.</summary>
-    [ObservableProperty]
-    public partial int PeriodIndex { get; set; }
 
     /// <summary>Номер в <see cref="LoadKind"/>.</summary>
     [ObservableProperty]
     public partial int KindIndex { get; set; }
 
     [ObservableProperty]
-    public partial string Search { get; set; } = "";
-
-    [ObservableProperty]
     public partial HistoryRow? Selected { get; set; }
-
-    /// <summary>Есть что показать. Иначе на странице только <see cref="Problem"/>.</summary>
-    [ObservableProperty]
-    public partial bool IsReady { get; private set; }
-
-    [ObservableProperty]
-    public partial string Problem { get; private set; } = Strings.ServiceAsking;
-
-    /// <summary>Работает ли служба.</summary>
-    [ObservableProperty]
-    public partial string StatusText { get; private set; } = "";
-
-    /// <summary>Служба замолчала, и на экране прошлые данные.</summary>
-    [ObservableProperty]
-    public partial bool IsStale { get; private set; }
-
-    [ObservableProperty]
-    public partial string RangeText { get; private set; } = "";
-
-    [ObservableProperty]
-    public partial string EmptyText { get; private set; } = "";
 
     [ObservableProperty]
     public partial string ShortageText { get; private set; } = "";
@@ -112,27 +67,6 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial string Readout { get; private set; } = "";
 
-    private DateTime Now => _time.GetUtcNow().UtcDateTime;
-
-    /// <summary>Страницу открыли или закрыли. Закрытая службу не беспокоит.</summary>
-    public void SetShown(bool isShown)
-    {
-        if (isShown == _timer is not null)
-            return;
-
-        _timer?.Dispose();
-        _timer = null;
-        if (!isShown)
-        {
-            _refreshing.Cancel();
-            _picking.Cancel();
-            return;
-        }
-
-        _timer = _time.CreateTimer(_ => _ui.Post(Refresh), null, RefreshInterval, RefreshInterval);
-        Refresh();
-    }
-
     /// <summary>Следующий период помельче, вокруг этого времени.</summary>
     public void ZoomTo(DateTime utc)
     {
@@ -143,41 +77,15 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
         PeriodIndex--;
     }
 
-    public void Dispose()
-    {
-        SetShown(false);
-        _refreshing.Dispose();
-        _picking.Dispose();
-    }
+    protected override void OnHidden() => _picking.Cancel();
 
-    [RelayCommand(CanExecute = nameof(CanGoEarlier))]
-    private void Earlier()
-    {
-        _end = (_end ?? Now) - Periods[PeriodIndex];
-        Refresh();
-    }
+    protected override bool CanGoEarlier() => (_end ?? Now) - (2 * Periods[PeriodIndex]) > Now - IpcProtocol.MaxHistoryRange;
 
-    [RelayCommand(CanExecute = nameof(CanGoLater))]
-    private void Later()
-    {
-        _end = PinnedOrLive(_end!.Value + Periods[PeriodIndex]);
-        Refresh();
-    }
+    protected override bool CanGoLater() => _end is not null;
 
-    private bool CanGoEarlier() => (_end ?? Now) - (2 * Periods[PeriodIndex]) > Now - IpcProtocol.MaxHistoryRange;
-
-    private bool CanGoLater() => _end is not null;
+    protected override void Move(int direction) => _end = PinnedOrLive((_end ?? Now) + (direction * Periods[PeriodIndex]));
 
     private DateTime? PinnedOrLive(DateTime end) => end >= Now ? null : end;
-
-    // Ctrl и щелчок снимают выбор в списке, а здесь что-то одно выбрано всегда
-    partial void OnPeriodIndexChanged(int oldValue, int newValue)
-    {
-        if (newValue < 0)
-            PeriodIndex = oldValue;
-        else if (oldValue >= 0)
-            Refresh();
-    }
 
     partial void OnKindIndexChanged(int oldValue, int newValue)
     {
@@ -187,7 +95,7 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
             Refresh();
     }
 
-    partial void OnSearchChanged(string value)
+    protected override void ShowFound()
     {
         if (_shown is { } shown)
             ShowRows(shown);
@@ -205,23 +113,15 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
 
     partial void OnMomentChanged(DateTime? value) => UpdateReadout();
 
-    private void Refresh()
+    protected override Func<CancellationToken, Task<Action>> Ask()
     {
-        EarlierCommand.NotifyCanExecuteChanged();
-        LaterCommand.NotifyCanExecuteChanged();
-        if (_timer is null)
-            return;
-
-        // Начатый запрос не обрываем: вместе с ним оборвался бы канал. Просто не берём ответ
-        Restart(ref _refreshing);
-        var cancelled = _refreshing.Token;
         var end = _end ?? Now;
         var question = new Question(new TimeRange(end - Periods[PeriodIndex], end), (LoadKind)KindIndex, Search, _picked);
-        _ = Task.Run(async () =>
+        return async cancelled =>
         {
             var answer = await AskAsync(question, cancelled).ConfigureAwait(false);
-            Post(() => Show(answer), cancelled);
-        });
+            return () => Show(answer);
+        };
     }
 
     /// <summary>Человек выбрал другой процесс: остальное на странице уже верно.</summary>
@@ -231,7 +131,7 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
         var cancelled = _picking.Token;
         _ = Task.Run(async () =>
         {
-            await Task.Delay(PickDelay, _time, cancelled).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            await Task.Delay(PickDelay, Time, cancelled).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             if (cancelled.IsCancellationRequested)
                 return;
 
@@ -250,35 +150,21 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
         });
     }
 
-    private static void Restart(ref CancellationTokenSource source)
-    {
-        source.Cancel();
-        source.Dispose();
-        source = new CancellationTokenSource();
-    }
-
-    private void Post(Action action, CancellationToken cancelled) => _ui.Post(() =>
-    {
-        if (!cancelled.IsCancellationRequested)
-            action();
-    });
-
     /// <summary>Не в потоке интерфейса.</summary>
     private async Task<Answer> AskAsync(Question question, CancellationToken cancelled)
     {
         var answer = new Answer { Range = question.Range, Kind = question.Kind };
-        var response = await SendAsync(new GetStatusRequest(1)).ConfigureAwait(false);
-        if (response is not StatusResponse { Status: var status })
-            return answer with { Problem = Explain(response) };
-        if (status.History != HistoryState.Ready)
-            return answer with { Problem = Explain(status.History) };
+        var (status, refusal) = await AskStatusAsync(cancelled).ConfigureAwait(false);
+        if (status is null)
+            return answer with { Problem = refusal };
 
         answer = answer with { Status = status };
-        response = await SendAsync(new GetTopConsumersRequest(1, question.Range, question.Kind, IpcProtocol.MaxRows)).ConfigureAwait(false);
+        var response = await SendAsync(new GetTopConsumersRequest(1, question.Range, question.Kind, IpcProtocol.MaxRows), cancelled)
+            .ConfigureAwait(false);
         if (response is not TopConsumersResponse { Top: var top })
             return answer with { Problem = Explain(response) };
 
-        response = await SendAsync(new GetMemoryEventsRequest(1, question.Range, IpcProtocol.MaxRows)).ConfigureAwait(false);
+        response = await SendAsync(new GetMemoryEventsRequest(1, question.Range, IpcProtocol.MaxRows), cancelled).ConfigureAwait(false);
         if (response is not MemoryEventsResponse { Events: var shortages })
             return answer with { Problem = Explain(response) };
 
@@ -288,23 +174,18 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
 
         var (chart, problem) = await AskChartAsync(answer, chosen.Key).ConfigureAwait(false);
         return answer with { Chart = chart, ChartKey = chosen.Key, Problem = problem };
-
-        // Страницу закрыли или спросили о другом: до следующего запроса дело не дойдёт
-        async Task<ServiceResponse> SendAsync(ServiceRequest request) => cancelled.IsCancellationRequested
-            ? new ErrorResponse(request.Id, ServiceError.Unavailable)
-            : await _client.SendAsync(request, CancellationToken.None).ConfigureAwait(false);
     }
 
     private async Task<(ChartData? Chart, string? Problem)> AskChartAsync(Answer answer, ProcessKey key)
     {
-        var response = await _client.SendAsync(new GetProcessHistoryRequest(1, key, answer.Range), CancellationToken.None).ConfigureAwait(false);
+        var response = await SendAsync(new GetProcessHistoryRequest(1, key, answer.Range), CancellationToken.None).ConfigureAwait(false);
         return response is ProcessHistoryResponse { History: var history }
             ? (BuildChart(answer, history), null)
             : (null, Explain(response));
     }
 
     private ChartData BuildChart(Answer answer, ProcessHistory history) =>
-        ChartData.Build(history, answer.Kind, answer.Range, answer.Shortages, _time.LocalTimeZone);
+        ChartData.Build(history, answer.Kind, answer.Range, answer.Shortages, Time.LocalTimeZone);
 
     private void Show(Answer answer)
     {
@@ -315,35 +196,22 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
         }
 
         _shown = answer;
-        IsReady = true;
-        IsStale = false;
-        Problem = "";
-        var status = answer.Status!;
-        var working = Format.Text(Strings.ServiceWorking, MomentText(status.StartedAtUtc), Format.Bytes(status.HistoryBytes));
-        StatusText = status.Events == ProcessEventOrigin.Etw ? working : Format.Text(Strings.ServiceWorkingRoughly, working);
+        ShowReady(answer.Status!, answer.Range.ToUtc);
         RangeText = Format.Period(ToLocal(answer.Range.FromUtc), ToLocal(answer.Range.ToUtc), ToLocal(Now));
         ShortageText = Describe(answer.Shortages);
         ShowRows(answer);
     }
 
-    private void ShowProblem(string problem)
-    {
-        Problem = problem;
-        if (_shown is not { } shown)
-            return;
-        IsStale = true;
-        StatusText = Format.Text(Strings.ServiceStale, MomentText(shown.Range.ToUtc), problem);
-    }
-
     private void ShowRows(Answer answer)
     {
         var found = Find(answer.Top.Rows, Search);
-        RowsChanging?.Invoke(true);
-        _isApplying = true;
-        _rows.Apply([.. found.Select(row => new HistoryData(row, MomentText(row.Key.StartedAtUtc)))]);
-        Selected = Choose(found, _picked) is { } chosen ? _rows.Find(chosen.Key) : null;
-        _isApplying = false;
-        RowsChanging?.Invoke(false);
+        ChangeRows(() =>
+        {
+            _isApplying = true;
+            _rows.Apply([.. found.Select(row => new HistoryData(row, MomentText(row.Key.StartedAtUtc)))]);
+            Selected = Choose(found, _picked) is { } chosen ? _rows.Find(chosen.Key) : null;
+            _isApplying = false;
+        });
 
         EmptyText = found.Count > 0 ? "" : answer.Top.Rows.Count > 0 ? Format.Text(Strings.SearchEmpty, Search) : Strings.ChartEmpty;
         if (Selected?.Key == answer.ChartKey)
@@ -419,18 +287,6 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
             : Format.Count(shortages.Count, Strings.ShortagesOne, Strings.ShortagesFew, Strings.ShortagesMany, text);
     }
 
-    private static string Explain(ServiceResponse response) => (response as ErrorResponse)?.Error switch
-    {
-        ServiceError.Unavailable => Strings.ServiceUnavailable,
-        ServiceError.UntrustedServer => Strings.ServiceUntrusted,
-        ServiceError.VersionMismatch => Strings.ServiceVersionMismatch,
-        ServiceError.HistoryUnavailable => Strings.ServiceHistoryUnavailable,
-        _ => Strings.ServiceFailed,
-    };
-
-    private static string Explain(HistoryState state) =>
-        state == HistoryState.CreatedByNewerVersion ? Strings.ServiceHistoryNewer : Strings.ServiceHistoryUnavailable;
-
     private static IReadOnlyList<ConsumerRow> Find(IReadOnlyList<ConsumerRow> rows, string search) => search.Length == 0 ? rows :
     [
         .. rows.Where(row => row.ImageName.Contains(search, StringComparison.OrdinalIgnoreCase)
@@ -441,10 +297,6 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
     /// <summary>Кого выбрал человек, а если его здесь нет или он не выбирал, то первого.</summary>
     private static ConsumerRow? Choose(IReadOnlyList<ConsumerRow> rows, ProcessKey? picked) =>
         rows.FirstOrDefault(row => row.Key == picked) ?? (rows.Count > 0 ? rows[0] : null);
-
-    private DateTime ToLocal(DateTime utc) => TimeZoneInfo.ConvertTimeFromUtc(utc, _time.LocalTimeZone);
-
-    private string MomentText(DateTime utc) => Format.Moment(ToLocal(utc), ToLocal(Now));
 
     private sealed record Question(TimeRange Range, LoadKind Kind, string Search, ProcessKey? Picked);
 

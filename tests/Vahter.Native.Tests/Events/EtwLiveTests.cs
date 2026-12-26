@@ -77,6 +77,9 @@ public sealed class EtwLiveTests(ITestOutputHelper output)
 
         await watcher.WaitAsync(() => keys.All(x => watcher.Started(x).Any() && watcher.Exited(x).Any()));
 
+        // Снимок мог увидеть процесс раньше события и уже не застать его живым: путь тогда приходит со вторым рассказом
+        Assert.All(keys, x => Assert.Contains(watcher.Started(x), started => started.ImagePath is not null));
+
         var lives = keys.Select(x => Assert.Single(watcher.Exited(x)).AtUtc - x.StartedAtUtc).Order().ToList();
         output.WriteLine($"{watcher.Report()}. Прожили от {lives[0].TotalMilliseconds:0} до {lives[^1].TotalMilliseconds:0} мс");
         Assert.Equal(0, watcher.Source.LostEvents);

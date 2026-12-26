@@ -30,6 +30,9 @@ internal sealed class HistoryRecorder
     private readonly LoadMeter _load;
     private readonly MemoryWatch _memory;
     private readonly GapLog _gaps;
+
+    // Готовый замер, который ждёт следующего. Трогает его только посекундный цикл, а после него остановка
+    private LoadBatch? _waiting;
     private volatile UsageRecorder? _usage;
     private volatile IProcessEventSource? _events;
     private long _lostBefore;
@@ -121,13 +124,33 @@ internal sealed class HistoryRecorder
             Apply(usage, exited);
 
         if (_load.Add(snapshot, out var pause) is { } batch)
-            _store.Writer.Enqueue(batch);
+        {
+            SaveWaiting();
+            _waiting = batch;
+        }
+
         if (pause is { } range)
             _gaps.Add(range);
 
         // Не ждём: запись сама стоит в очереди, а этот цикл не должен сбиться
         if (_memory.Check(snapshot) is { } shortage)
             _ = _store.Writer.RecordMemoryEventAsync(shortage, CancellationToken.None);
+    }
+
+    /// <summary>
+    /// Событие о запуске доходит до службы позже, чем процесс появляется в снимке. Короткий процесс попадает только
+    /// в один замер, и без этой задержки его путь остался бы неизвестен навсегда.
+    /// </summary>
+    private void SaveWaiting()
+    {
+        if (_waiting is not { } batch)
+            return;
+
+        _waiting = null;
+        _store.Writer.Enqueue(batch with
+        {
+            Items = [.. batch.Items.Select(item => item.ImagePath is null ? item with { ImagePath = _registry.PathOf(item.Key) } : item)],
+        });
     }
 
     private async Task SaveAsync(UsageRecorder usage, CancellationToken stop)
@@ -212,6 +235,7 @@ internal sealed class HistoryRecorder
 
     private async Task FinishAsync(UsageRecorder usage)
     {
+        SaveWaiting();
         if (_load.Finish() is { } batch)
             _store.Writer.Enqueue(batch);
 

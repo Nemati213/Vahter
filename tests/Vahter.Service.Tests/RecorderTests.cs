@@ -111,6 +111,28 @@ public sealed class RecorderTests : IDisposable
     }
 
     [Fact]
+    public async Task Short_process_keeps_its_path_when_the_event_is_late()
+    {
+        await using (var lab = new Lab(_folder))
+        {
+            lab.Events.Tell(Started(10, Start));
+            lab.Processes = [10, 20];
+            lab.Pass(5);
+
+            // Замер уже готов, процесса уже нет, и только теперь Windows рассказала о его запуске
+            lab.Processes = [10];
+            lab.Events.Tell(Started(20, lab.Now));
+            lab.Events.Tell(new ProcessExited(lab.Now, Key(20), 0));
+            lab.Pass(30);
+        }
+
+        await using var store = Open();
+        var top = await store.Reader.GetTopAsync(Day, LoadKind.Cpu, 10, Cancel);
+        Assert.Equal(PathOf(20), top.Rows.Single(row => row.Key == Key(20)).ImagePath);
+        Assert.Equal(35 * 0.1, top.Rows.Single(row => row.Key == Key(10)).CpuTime.TotalSeconds, 1);
+    }
+
+    [Fact]
     public async Task Unreadable_sleep_log_only_delays_the_count()
     {
         await using (var lab = new Lab(_folder, slept: null))

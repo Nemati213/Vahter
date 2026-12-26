@@ -71,7 +71,9 @@ public partial class MainWindow : FluentWindow
     private System.Windows.Controls.ListView ActiveList => _model.IsProgramsPage ? ProgramList : ProcessList;
 
     private RowFocus ActiveFocus =>
-        _model.IsHistoryPage ? HistoryPage.RowFocus : _model.IsProgramsPage ? _programFocus : _processFocus;
+        _model.IsUsagePage ? UsagePage.RowFocus
+        : _model.IsHistoryPage ? HistoryPage.RowFocus
+        : _model.IsProgramsPage ? _programFocus : _processFocus;
 
     protected override void OnSourceInitialized(EventArgs e)
     {
@@ -154,13 +156,7 @@ public partial class MainWindow : FluentWindow
             _alert.Start();
     }
 
-    private void KeepFocus(bool isStarting)
-    {
-        if (isStarting)
-            ActiveFocus.BeforeChange();
-        else
-            ActiveFocus.AfterChange();
-    }
+    private void KeepFocus(bool isStarting) => ActiveFocus.Keep(isStarting);
 
     private void Reveal(object row, bool isAsked)
     {
@@ -187,6 +183,7 @@ public partial class MainWindow : FluentWindow
         back(_processFocus);
         back(_programFocus);
         back(HistoryPage.RowFocus);
+        back(UsagePage.RowFocus);
     });
 
     private void OnToggleClick(object sender, RoutedEventArgs e)

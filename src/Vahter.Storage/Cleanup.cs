@@ -1,5 +1,6 @@
 using Microsoft.Data.Sqlite;
 using Vahter.Core.Ipc;
+using Vahter.Core.Usage;
 
 namespace Vahter.Storage;
 
@@ -10,7 +11,7 @@ namespace Vahter.Storage;
 internal static class Cleanup
 {
     private static readonly TimeSpan KeepRecords = IpcProtocol.MaxHistoryRange;
-    private static readonly TimeSpan KeepUsage = TimeSpan.FromDays(90);
+    private static readonly TimeSpan KeepUsage = TimeSpan.FromDays(UsageCalendar.KeptDays);
 
     /// <summary>То, что старше своего срока.</summary>
     public static void DeleteOld(SqliteConnection connection, DateTime nowUtc)

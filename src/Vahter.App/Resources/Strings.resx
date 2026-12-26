@@ -558,4 +558,79 @@
   <data name="ServiceFailed" xml:space="preserve">
     <value>Служба не смогла ответить. Попытка повторится сама</value>
   </data>
+  <data name="PageUsage" xml:space="preserve">
+    <value>Время работы</value>
+  </data>
+  <data name="Yesterday" xml:space="preserve">
+    <value>вчера</value>
+  </data>
+  <data name="UnitWholeMinutes" xml:space="preserve">
+    <value>{0} мин</value>
+  </data>
+  <data name="UnitUnderMinute" xml:space="preserve">
+    <value>меньше минуты</value>
+  </data>
+  <data name="PeriodOneDayShort" xml:space="preserve">
+    <value>День</value>
+  </data>
+  <data name="UsageDay" xml:space="preserve">
+    <value>{0}, {1}, с {2}:00</value>
+  </data>
+  <data name="UsageWeek" xml:space="preserve">
+    <value>{0} – {1}, с {2}:00 понедельника</value>
+  </data>
+  <data name="UsageShowBackground" xml:space="preserve">
+    <value>Показать фоновые ({0})</value>
+  </data>
+  <data name="UsageOnlyBackground" xml:space="preserve">
+    <value>Программ с окнами за это время не видно. Остальные покажет флажок «Показать фоновые»</value>
+  </data>
+  <data name="UsageManyInside" xml:space="preserve">
+    <value>внутри разные программы</value>
+  </data>
+  <data name="UsageUnknown" xml:space="preserve">
+    <value>нет данных</value>
+  </data>
+  <data name="UsageWorked" xml:space="preserve">
+    <value>Ноутбук работал {0}</value>
+  </data>
+  <data name="UsageWorkedAndSlept" xml:space="preserve">
+    <value>Ноутбук работал {0}, спал или был выключен {1}. Сон в счёт не идёт</value>
+  </data>
+  <data name="UsageKnown" xml:space="preserve">
+    <value>Данные есть за {0}</value>
+  </data>
+  <data name="UsageKnownAndSlept" xml:space="preserve">
+    <value>Данные есть за {0}. Ноутбук спал или был выключен {1}, сон в счёт не идёт</value>
+  </data>
+  <data name="UsageRunGap" xml:space="preserve">
+    <value>Нет данных за {0}: служба Vahter не работала</value>
+  </data>
+  <data name="UsageFocusGap" xml:space="preserve">
+    <value>Активное окно неизвестно за {0}: Vahter был закрыт</value>
+  </data>
+  <data name="ColumnActive" xml:space="preserve">
+    <value>Окно активно</value>
+  </data>
+  <data name="ColumnActiveAtLeast" xml:space="preserve">
+    <value>Окно активно, не меньше</value>
+  </data>
+  <data name="ColumnRunning" xml:space="preserve">
+    <value>Запущена</value>
+  </data>
+  <data name="ColumnRunningAtLeast" xml:space="preserve">
+    <value>Запущена, не меньше</value>
+  </data>
+  <data name="ColumnShare" xml:space="preserve">
+    <value>Доля времени</value>
+  </data>
+  <data name="TipActive" xml:space="preserve">
+    <value>Сколько времени её окно было впереди остальных. Фильм без мыши и клавиатуры тоже считается</value>
+  </data>
+  <data name="TipRunning" xml:space="preserve">
+    <value>Сколько времени был запущен хоть один процесс программы. 20 процессов браузера за час это час, а не 20</value>
+  </data>
+  <data name="TipShare" xml:space="preserve">
+    <value>Вся ширина это самое долгое известное время за этот период. Тёмная часть: окно активно, светлая: просто запущена</value>
+  </data>
 </root>
