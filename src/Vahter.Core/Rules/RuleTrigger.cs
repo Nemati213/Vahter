@@ -52,7 +52,7 @@ public sealed record RuleTrigger
 
     public string? ProgramPath { get; init; }
 
-    /// <summary>Предел своего правила. null: сработало готовое.</summary>
+    /// <summary>Предел своего правила про память. null: сработало другое.</summary>
     public long? LimitBytes { get; init; }
 
     /// <summary>Сколько надо было продержаться выше предела.</summary>
@@ -66,7 +66,7 @@ public sealed record RuleTrigger
     /// <summary>Сколько было в оперативке: больше этого закрытие не освободило бы.</summary>
     public required long WorkingSetBytes { get; init; }
 
-    /// <summary>null: запись не о закрытии, а о <see cref="Background"/>.</summary>
+    /// <summary>null: запись не о памяти, и закрывать никого не собирались.</summary>
     public CloseForecast? Close { get; init; }
 
     /// <summary>Что правило должно было сделать.</summary>
@@ -74,6 +74,19 @@ public sealed record RuleTrigger
 
     public RuleStep Step { get; init; }
 
-    /// <summary>Сработало <see cref="BackgroundRule"/>. null: одно из правил про память.</summary>
+    /// <summary>Сработало <see cref="BackgroundRule"/>. null: другое правило.</summary>
     public BackgroundNote? Background { get; init; }
+
+    /// <summary>Сработало своё правило про процессор. null: другое правило.</summary>
+    public CpuNote? Cpu { get; init; }
+}
+
+/// <summary>Что записано о программе, которая долго занимала процессор. Проценты это доли всей машины.</summary>
+public sealed record CpuNote
+{
+    /// <summary>Предел из правила.</summary>
+    public required double LimitPercent { get; init; }
+
+    /// <summary>Сколько она занимала в среднем, пока была выше предела.</summary>
+    public required double AveragePercent { get; init; }
 }

@@ -55,11 +55,14 @@ public sealed class RuleAlerts : IDisposable
 
     private void OnTriggered(RuleTrigger trigger)
     {
-        if (trigger.Reaction == RuleReaction.Warn)
-        {
-            Tell(Strings.RuleAlertTitle, Format.Text(Strings.RuleAlertText, trigger.ProgramName, RuleTexts.Of(trigger),
+        if (trigger.Reaction != RuleReaction.Warn)
+            return;
+
+        var rule = RuleTexts.Of(trigger);
+        Tell(Strings.RuleAlertTitle, trigger.Cpu is { } cpu
+            ? Format.Text(Strings.RuleAlertCpuText, trigger.ProgramName, rule, Format.Percent(cpu.LimitPercent))
+            : Format.Text(Strings.RuleAlertText, trigger.ProgramName, rule,
                 Format.Bytes(trigger.PrivateBytes), Format.Bytes(trigger.WorkingSetBytes)));
-        }
     }
 
     private void OnWarningChanged(CloseWarning? warning) => Post(() =>

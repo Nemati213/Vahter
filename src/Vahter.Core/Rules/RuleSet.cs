@@ -1,5 +1,3 @@
-using Vahter.Core.History;
-
 namespace Vahter.Core.Rules;
 
 /// <summary>Что делать, когда правило сработало. Записывает оно всегда.</summary>
@@ -16,7 +14,7 @@ public enum RuleReaction
 
 /// <summary>Правила, которые включил человек. Не меняется: любая правка даёт новый набор.</summary>
 /// <param name="IsGrowthOn">Включено ли готовое правило <see cref="GrowthRule"/>.</param>
-/// <param name="Limits">Свои правила, не больше одного на программу.</param>
+/// <param name="Limits">Свои правила про память, не больше одного на программу.</param>
 /// <param name="OnGrowth">Что делать по готовому правилу.</param>
 /// <param name="IsBackgroundOn">
 /// Включена ли проба <see cref="BackgroundRule"/>. Разрешения менять приоритеты этот флажок не даёт: оно будет отдельным.
@@ -27,27 +25,29 @@ public sealed record RuleSet(
     /// <summary>Готовые правила включены сразу, но только записывают: предупреждать и закрывать разрешает человек.</summary>
     public static readonly RuleSet Default = new(IsGrowthOn: true, []);
 
-    /// <summary>Добавляет правило или заменяет прежнее для той же программы, не меняя его места.</summary>
-    public RuleSet With(LimitRule rule)
+    /// <summary>Свои правила про процессор, не больше одного на программу. В файле прежних версий их нет, и сюда приходит null.</summary>
+    public IReadOnlyList<CpuRule> CpuLimits { get; init => field = value ?? []; } = [];
+
+    public OwnRule? Find(RuleKey key) => key.Kind == RuleKind.Cpu
+        ? CpuLimits.FirstOrDefault(rule => rule.Key == key)
+        : Limits.FirstOrDefault(rule => rule.Key == key);
+
+    /// <summary>Добавляет правило или заменяет прежнее того же вида для той же программы, не меняя его места.</summary>
+    public RuleSet With(OwnRule rule) => rule switch
     {
-        ArgumentNullException.ThrowIfNull(rule);
+        LimitRule limit => this with { Limits = Put(Limits, limit) },
+        CpuRule cpu => this with { CpuLimits = Put(CpuLimits, cpu) },
+        _ => throw new ArgumentOutOfRangeException(nameof(rule)),
+    };
 
-        return Limits.Any(x => x.Program.Key == rule.Program.Key)
-            ? this with { Limits = [.. Limits.Select(x => x.Program.Key == rule.Program.Key ? rule : x)] }
-            : this with { Limits = [.. Limits, rule] };
-    }
+    public RuleSet Without(RuleKey key) => key.Kind == RuleKind.Cpu
+        ? this with { CpuLimits = [.. CpuLimits.Where(rule => rule.Key != key)] }
+        : this with { Limits = [.. Limits.Where(rule => rule.Key != key)] };
 
-    public RuleSet Without(string programKey) => this with { Limits = [.. Limits.Where(x => x.Program.Key != programKey)] };
+    private static IReadOnlyList<T> Put<T>(IReadOnlyList<T> rules, T rule)
+        where T : OwnRule =>
+        rules.Any(x => x.Key == rule.Key) ? [.. rules.Select(x => x.Key == rule.Key ? rule : x)] : [.. rules, rule];
 }
-
-/// <summary>«Программа держит больше стольких байт дольше такого времени».</summary>
-/// <param name="Program">Какая программа. Ключ не меняется при её обновлении.</param>
-/// <param name="Bytes">Предел выделенной памяти: в оперативке бывает в десять раз меньше, остальное Windows убрала на диск.</param>
-/// <param name="HoldFor">Сколько она должна продержаться выше предела.</param>
-/// <param name="IsOn">Выключенное правило остаётся в списке.</param>
-/// <param name="Reaction">Что делать, когда сработало.</param>
-public sealed record LimitRule(
-    UsageProgram Program, long Bytes, TimeSpan HoldFor, bool IsOn, RuleReaction Reaction = RuleReaction.Record);
 
 /// <summary>
 /// Готовое правило «Программа разрослась». Смотрит на рост, а не на размер: большая, но ровная программа не мешает.

@@ -720,6 +720,12 @@
   <data name="RuleLimit" xml:space="preserve">
     <value>больше {0} дольше {1}</value>
   </data>
+  <data name="RuleCpuLimit" xml:space="preserve">
+    <value>ЦП больше {0} дольше {1}</value>
+  </data>
+  <data name="RuleCpuHeld" xml:space="preserve">
+    <value>ЦП {0} дольше {1}</value>
+  </data>
   <data name="RuleGrown" xml:space="preserve">
     <value>выросла на {0} за час</value>
   </data>
@@ -735,8 +741,17 @@
   <data name="RuleProgram" xml:space="preserve">
     <value>Для какой программы правило</value>
   </data>
+  <data name="RuleWatch" xml:space="preserve">
+    <value>За чем следить</value>
+  </data>
   <data name="RuleMoreThan" xml:space="preserve">
     <value>выделено больше</value>
+  </data>
+  <data name="RuleCpuMoreThan" xml:space="preserve">
+    <value>процессор больше</value>
+  </data>
+  <data name="RuleCpuAbout" xml:space="preserve">
+    <value>Проценты считаются от всего процессора, как в столбце «ЦП»: одно полностью занятое ядро из {0} это {1}. Закрывать программу такое правило не умеет</value>
   </data>
   <data name="RuleLongerThan" xml:space="preserve">
     <value>дольше</value>
@@ -893,6 +908,9 @@
   </data>
   <data name="RuleAlertText" xml:space="preserve">
     <value>{0}: {1}. Выделено {2}, в оперативке {3}.</value>
+  </data>
+  <data name="RuleAlertCpuText" xml:space="preserve">
+    <value>{0}: {1}. Предел в правиле {2}.</value>
   </data>
   <data name="RuleClosedTitle" xml:space="preserve">
     <value>Vahter закрыл {0}</value>

@@ -184,6 +184,58 @@ public sealed class RuleWatcherTests : IAsyncDisposable
         Assert.Empty(_machine.Killed);
     }
 
+    [Fact]
+    public void Cpu_trigger_is_written_with_the_load_and_says_nothing_about_closing()
+    {
+        var told = new List<RuleTrigger>();
+        _watcher.Triggered += told.Add;
+        _machine.Rules = new RuleSet(false, []).With(Machine.Cpu(Machine.Editor, 30, 5, reaction: RuleReaction.Warn));
+        _machine.Load(_machine.Run(1, Machine.Editor, 3, Old), 41.26);
+        _machine.Wait(TimeSpan.FromMinutes(20));
+
+        var trigger = Assert.Single(_machine.Log);
+        Assert.Equal([trigger], told);
+        Assert.Equal(new RuleTrigger
+        {
+            AtUtc = trigger.AtUtc,
+            ProgramName = "editor.exe",
+            ProgramPath = Machine.Editor,
+            HeldFor = TimeSpan.FromMinutes(5),
+            PrivateBytes = Machine.Gigabytes(3),
+            WorkingSetBytes = Machine.Gigabytes(1.5),
+            Reaction = RuleReaction.Warn,
+            Cpu = new CpuNote { LimitPercent = 30, AveragePercent = 41.3 },
+        }, trigger);
+        Assert.Empty(_machine.Asked);
+    }
+
+    [Fact]
+    public void Cpu_rule_sees_every_frame()
+    {
+        // Работает каждую пятую секунду. По одному кадру из пяти вышло бы либо 100 процентов, либо ноль
+        _machine.Rules = new RuleSet(false, []).With(Machine.Cpu(Machine.Editor, 15, 1));
+        var key = _machine.Run(1, Machine.Editor, 3, Old);
+        for (var second = 0; second < 120; second++)
+        {
+            _machine.Load(key, second % 5 == 2 ? 100 : 0);
+            _machine.Wait(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+        }
+
+        Assert.Equal(20, Assert.Single(_machine.Log).Cpu!.AveragePercent, 0);
+    }
+
+    [Fact]
+    public void Cpu_rule_never_closes_even_when_told_to()
+    {
+        // Всё за закрытие: памяти нет, человек занят другим, политика не против. Но это правило не про память
+        _machine.Rules = new RuleSet(false, []).With(Machine.Cpu(Machine.Editor, 30, 1, reaction: RuleReaction.Close));
+        _machine.Load(_machine.Run(1, Machine.Editor, 3, Old), 90);
+        _machine.Wait(TimeSpan.FromMinutes(30));
+
+        Assert.Single(_machine.Log);
+        Assert.Empty(_machine.Killed);
+    }
+
     private CloseForecast? Fire()
     {
         _machine.Wait(TimeSpan.FromMinutes(1.5));

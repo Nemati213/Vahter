@@ -28,6 +28,9 @@ public sealed record WatchedProgram
     /// <summary>Память в оперативке. Общие страницы нескольких процессов посчитаны несколько раз.</summary>
     public required long WorkingSetBytes { get; init; }
 
+    /// <summary>Доля процессора всей машины с прошлого кадра. null: программа только запустилась, и мерить ещё не с чем.</summary>
+    public double? CpuPercent { get; init; }
+
     /// <summary>Что это за программа, для своего правила. null: узнать её в следующий раз будет не по чему.</summary>
     public UsageProgram? Identity { get; init; }
 
@@ -69,6 +72,7 @@ public sealed record WatchedProgram
             Roots = program.Roots,
             PrivateBytes = program.Total.PrivateBytes,
             WorkingSetBytes = program.Total.WorkingSetBytes,
+            CpuPercent = program.Total.HasRates ? program.Total.CpuPercent : null,
             Identity = identity,
             IsManyInside = isManyInside,
         };
@@ -79,5 +83,6 @@ public sealed record WatchedProgram
         Roots = [.. a.Roots.Concat(b.Roots).OrderBy(root => root.CreateTime).ThenBy(root => root.Pid)],
         PrivateBytes = a.PrivateBytes + b.PrivateBytes,
         WorkingSetBytes = a.WorkingSetBytes + b.WorkingSetBytes,
+        CpuPercent = a.CpuPercent is null && b.CpuPercent is null ? null : (a.CpuPercent ?? 0) + (b.CpuPercent ?? 0),
     };
 }

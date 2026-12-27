@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.Input;
 using Vahter.App.Resources;
+using Vahter.App.ViewModels;
 using Vahter.Core.History;
 using Vahter.Core.Rules;
 
@@ -12,12 +13,23 @@ internal static class RuleTexts
     public static string Of(RuleTrigger trigger) => trigger switch
     {
         { Background: { } note } => Format.Text(Strings.RuleBusy, Whole(note.TotalCpuPercent), Whole(note.CpuPercent)),
+        { Cpu: { } note } => Format.Text(Strings.RuleCpuHeld, Whole(note.AveragePercent), Format.Minutes(trigger.HeldFor)),
         { LimitBytes: { } limit } => Limit(limit, trigger.HeldFor),
         _ => Format.Text(Strings.RuleGrown, Format.Bytes(trigger.GrowthBytes)),
     };
 
     public static string Limit(long bytes, TimeSpan holdFor) =>
         Format.Text(Strings.RuleLimit, Format.Bytes(bytes), Format.Minutes(holdFor));
+
+    public static string Cpu(double percent, TimeSpan holdFor) =>
+        Format.Text(Strings.RuleCpuLimit, Format.Percent(percent), Format.Minutes(holdFor));
+
+    public static string Of(OwnRule rule) => rule switch
+    {
+        LimitRule limit => Limit(limit.Bytes, limit.HoldFor),
+        CpuRule cpu => Cpu(cpu.Percent, cpu.HoldFor),
+        _ => throw new ArgumentOutOfRangeException(nameof(rule)),
+    };
 
     /// <summary>О ком запись. Сборка узнаётся не по своему имени, а по тому, кто её запустил.</summary>
     public static string Who(RuleTrigger trigger) => trigger.Background?.StartedBy is { } program
@@ -38,9 +50,13 @@ internal static class RuleTexts
         _ => Strings.DoneRecorded,
     };
 
-    /// <summary>Можно ли было вмешаться, а в записи о конце: почему пора вернуть как было.</summary>
+    /// <summary>
+    /// Можно ли было вмешаться, а в записи о конце: почему пора вернуть как было. Правило про процессор вмешиваться не умеет,
+    /// и отвечать за него нечего.
+    /// </summary>
     public static string May(RuleTrigger trigger) => trigger switch
     {
+        { Cpu: not null } => "",
         { Background.End: { } end } => end switch
         {
             SlowEnd.CalmedDown => Strings.EndCalmedDown,
@@ -83,20 +99,23 @@ internal static class RuleTexts
 }
 
 /// <summary>Своё правило в списке. Флажок и кнопка просят об изменении, а строку меняет уже сохранённое правило.</summary>
-public sealed class LimitRow : IconRow, IListRow<string, LimitRule>
+public sealed class LimitRow : IconRow, IListRow<RuleKey, OwnRule>
 {
-    private readonly Action<string, bool> _turn;
-    private readonly Action<string, RuleReaction> _react;
+    private static readonly IReadOnlyList<ValueChoice<RuleReaction>> WithoutClosing =
+        [.. RulesViewModel.Reactions.Where(choice => choice.Value != RuleReaction.Close)];
+
+    private readonly Action<RuleKey, bool> _turn;
+    private readonly Action<RuleKey, RuleReaction> _react;
     private bool _isOn;
     private RuleReaction _reaction;
 
-    /// <param name="key">Ключ программы: правило у неё одно.</param>
+    /// <param name="key">Ключ правила.</param>
     /// <param name="turn">Человек щёлкнул флажок.</param>
     /// <param name="react">Человек выбрал, что делать.</param>
     /// <param name="remove">Человек убирает правило.</param>
     /// <param name="icons">Значки.</param>
     public LimitRow(
-        string key, Action<string, bool> turn, Action<string, RuleReaction> react, Action<string> remove, IIconLoader icons)
+        RuleKey key, Action<RuleKey, bool> turn, Action<RuleKey, RuleReaction> react, Action<RuleKey> remove, IIconLoader icons)
         : base(icons)
     {
         Key = key;
@@ -105,7 +124,10 @@ public sealed class LimitRow : IconRow, IListRow<string, LimitRule>
         RemoveCommand = new RelayCommand(() => remove(key));
     }
 
-    public string Key { get; }
+    public RuleKey Key { get; }
+
+    /// <summary>Закрывать умеют только правила про память.</summary>
+    public IReadOnlyList<ValueChoice<RuleReaction>> Reactions => Key.Kind == RuleKind.Memory ? RulesViewModel.Reactions : WithoutClosing;
 
     public IRelayCommand RemoveCommand { get; }
 
@@ -135,14 +157,16 @@ public sealed class LimitRow : IconRow, IListRow<string, LimitRule>
         }
     }
 
-    public void Update(LimitRule data)
+    public void Update(OwnRule data)
     {
         Path = data.Program.Path;
         NameText = data.Program.Name;
-        RuleText = RuleTexts.Limit(data.Bytes, data.HoldFor);
+        RuleText = RuleTexts.Of(data);
         SpokenName = $"{NameText}, {RuleText}";
-        RemoveText = Format.Text(Strings.RuleRemove, NameText);
-        ReactionName = Format.Text(Strings.RuleReactionOf, NameText);
+
+        // У программы бывает и второе правило, поэтому одного имени диктору мало
+        RemoveText = Format.Text(Strings.RuleRemove, SpokenName);
+        ReactionName = Format.Text(Strings.RuleReactionOf, SpokenName);
         _isOn = data.IsOn;
         _reaction = data.Reaction;
 
@@ -195,12 +219,12 @@ public sealed class TriggerRow(RuleTrigger key, IIconLoader icons) : IconRow(ico
 
 /// <summary>Программа, для которой можно завести своё правило.</summary>
 /// <param name="Program">Программа.</param>
-/// <param name="SizeText">Сколько у неё выделено сейчас.</param>
+/// <param name="NowText">Сколько памяти у неё выделено или сколько процессора она занимает сейчас.</param>
 /// <param name="PathText">По одному имени разные программы не отличить.</param>
-public sealed record ProgramChoice(UsageProgram Program, string SizeText, string PathText)
+public sealed record ProgramChoice(UsageProgram Program, string NowText, string PathText)
 {
     /// <summary>Это читает диктор.</summary>
-    public override string ToString() => $"{Program.Name}, {SizeText}, {PathText}";
+    public override string ToString() => $"{Program.Name}, {NowText}, {PathText}";
 }
 
 /// <summary>Готовое значение в выпадающем списке: ошибиться при вводе нельзя.</summary>

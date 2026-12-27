@@ -6,6 +6,7 @@ using Vahter.Core.Memory;
 using Vahter.Core.Monitoring;
 using Vahter.Core.Programs;
 using Vahter.Core.Rules;
+using Vahter.Core.Tree;
 using Vahter.Core.Usage;
 
 namespace Vahter.App.Tests;
@@ -151,6 +152,87 @@ public sealed class RulesViewModelTests : IAsyncDisposable
     }
 
     [Fact]
+    public void Cpu_rule_lives_next_to_the_memory_one_and_cannot_close()
+    {
+        // Подставной кадр даёт 1% процессора на каждые 10 МБ
+        Show((1, "chat.exe", Chat, 400), (2, "browser.exe", Browser, 100));
+        _platform.Rules.Rules = RuleSet.Default.With(Limit(Chat, 1) with { Reaction = RuleReaction.Close });
+        _model.SetShown(true);
+        _model.Program = _model.Programs[0];
+        Assert.Equal(Strings.RuleChange, _model.AddText);
+
+        // Выбор программы остался, а правила про процессор у неё ещё нет
+        _model.Kind = RuleKind.Cpu;
+        Assert.Equal(("chat.exe", "40%"), (_model.Program?.Program.Name, _model.Program?.NowText));
+        Assert.Equal(Strings.RuleAdd, _model.AddText);
+        Assert.Equal(30, _model.Share?.Value);
+        _model.Duration = _model.Durations[1];
+        _model.AddCommand.Execute(null);
+
+        var rules = _platform.Rules.Rules;
+        Assert.Equal((30, TimeSpan.FromMinutes(5), true, RuleReaction.Record),
+            (rules.CpuLimits[0].Percent, rules.CpuLimits[0].HoldFor, rules.CpuLimits[0].IsOn, rules.CpuLimits[0].Reaction));
+        Assert.Equal(RuleReaction.Close, Assert.Single(rules.Limits).Reaction);
+        Assert.Equal(["больше 1,0 ГБ дольше 1 мин", "ЦП больше 30% дольше 5 мин"], _model.Limits.Select(row => row.RuleText));
+
+        // Диктор различает кнопки двух правил одной программы
+        Assert.Equal(2, _model.Limits.Select(row => row.RemoveText).Distinct().Count());
+        Assert.Equal([RuleReaction.Record, RuleReaction.Warn, RuleReaction.Close], _model.Limits[0].Reactions.Select(choice => choice.Value));
+        Assert.Equal([RuleReaction.Record, RuleReaction.Warn], _model.Limits[1].Reactions.Select(choice => choice.Value));
+
+        _model.Limits[1].Reaction = RuleReaction.Warn;
+        _model.Limits[1].IsOn = false;
+        Assert.Empty(_agreed.Asked);
+        Assert.Equal((RuleReaction.Warn, false), (_platform.Rules.Rules.CpuLimits[0].Reaction, _platform.Rules.Rules.CpuLimits[0].IsOn));
+
+        // Правят с тех чисел, что есть, и решение «предупреждать» остаётся
+        _model.Share = _model.Shares[^1];
+        _model.Program = _model.Programs[0];
+        Assert.Equal((Strings.RuleChange, 30), (_model.AddText, _model.Share.Value));
+        _model.Share = _model.Shares[0];
+        _model.AddCommand.Execute(null);
+        Assert.Equal((5, RuleReaction.Warn), (_platform.Rules.Rules.CpuLimits[0].Percent, _platform.Rules.Rules.CpuLimits[0].Reaction));
+
+        _model.Limits[1].RemoveCommand.Execute(null);
+        Assert.Empty(_platform.Rules.Rules.CpuLimits);
+        Assert.Single(_platform.Rules.Rules.Limits);
+    }
+
+    [Fact]
+    public void Busiest_programs_come_first_for_a_cpu_rule()
+    {
+        _platform.Paths[Tree.Key(1)] = Chat;
+        _platform.Paths[Tree.Key(2)] = Browser;
+        var tree = Tree.Of((1, 0, "chat.exe", 400), (2, 0, "browser.exe", 100));
+        ShowFrame(tree, root => root.Subtree with { CpuPercent = root.Key.Pid * 10 });
+        _model.SetShown(true);
+        Assert.Equal(["chat.exe", "browser.exe"], _model.Programs.Select(choice => choice.Program.Name));
+
+        _model.Kind = RuleKind.Cpu;
+        Assert.Equal(["browser.exe", "chat.exe"], _model.Programs.Select(choice => choice.Program.Name));
+        Assert.Equal(["20%", "10%"], _model.Programs.Select(choice => choice.NowText));
+    }
+
+    [Fact]
+    public void Cpu_trigger_shows_the_real_load_and_no_answer_about_closing()
+    {
+        _platform.Rules.Rules = new RuleSet(false, []).With(
+            new CpuRule(ProgramIdentity.FromPath(Chat)!, 30, TimeSpan.FromMinutes(1), IsOn: true, RuleReaction.Warn));
+        Open();
+        for (var second = 0; second <= 100; second += 5)
+        {
+            Show((1, "chat.exe", Chat, 406));
+            _time.Advance(5);
+        }
+
+        _ui.RunUntil(() => _model.Triggers.Count == 1);
+        var row = _model.Triggers[0];
+        Assert.Equal(("chat.exe", "ЦП 41% дольше 1 мин", Strings.DoneWarned, ""),
+            (row.NameText, row.RuleText, row.DoneText, row.MayText));
+        Assert.Empty(_platform.Calls);
+    }
+
+    [Fact]
     public void Choice_survives_new_frames_until_the_program_closes()
     {
         Show((1, "chat.exe", Chat, 3000), (2, "browser.exe", Browser, 5000));
@@ -160,7 +242,7 @@ public sealed class RulesViewModelTests : IAsyncDisposable
         _time.Advance(5);
         Show((1, "chat.exe", Chat, 7000), (2, "browser.exe", Browser, 5000));
         _model.RefreshPrograms();
-        Assert.Equal(("chat.exe", "6,8 ГБ"), (_model.Program?.Program.Name, _model.Program?.SizeText));
+        Assert.Equal(("chat.exe", "6,8 ГБ"), (_model.Program?.Program.Name, _model.Program?.NowText));
 
         _time.Advance(5);
         Show((2, "browser.exe", Browser, 5000));
@@ -339,7 +421,10 @@ public sealed class RulesViewModelTests : IAsyncDisposable
     {
         foreach (var (pid, _, path, _) in programs)
             _platform.Paths[Tree.Key(pid)] = path;
-        var tree = Tree.Of([.. programs.Select(program => (program.Pid, 0, program.Name, program.Megabytes))]);
+        ShowFrame(Tree.Of([.. programs.Select(program => (program.Pid, 0, program.Name, program.Megabytes))]), root => root.Subtree);
+    }
+
+    private void ShowFrame(ProcessTree tree, Func<ProcessNode, ProcessMetrics> totalOf) =>
         _platform.Show(new MonitorFrame(
             DateTime.UtcNow,
             tree,
@@ -349,9 +434,8 @@ public sealed class RulesViewModelTests : IAsyncDisposable
                 ImageName = root.Sample.ImageName,
                 Roots = [root.Key],
                 ProcessCount = 1,
-                Total = root.Subtree,
+                Total = totalOf(root),
             })],
             new MemoryStatus(100, 5, 50, 100),
             new MemoryPressure(PressureLevel.Low, PressureLevel.Normal, [])));
-    }
 }

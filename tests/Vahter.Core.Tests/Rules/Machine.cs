@@ -179,6 +179,9 @@ internal sealed class Machine
     public static LimitRule Limit(string path, double gigabytes, double minutes, bool isOn = true, RuleReaction reaction = RuleReaction.Record) =>
         new(ProgramIdentity.FromPath(path)!, Gigabytes(gigabytes), TimeSpan.FromMinutes(minutes), isOn, reaction);
 
+    public static CpuRule Cpu(string path, double percent, double minutes, bool isOn = true, RuleReaction reaction = RuleReaction.Record) =>
+        new(ProgramIdentity.FromPath(path)!, percent, TimeSpan.FromMinutes(minutes), isOn, reaction);
+
     public ProcessDescription Describe(ProcessKey key) => new() { ImagePath = PathOf(key) };
 
     public void Forget(IReadOnlyCollection<ProcessKey> exited)

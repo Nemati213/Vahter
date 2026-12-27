@@ -68,6 +68,17 @@ public sealed class RuleAlertsTests : IAsyncDisposable
     }
 
     [Fact]
+    public void Cpu_warning_tells_the_load_and_not_the_memory()
+    {
+        // Подставной кадр даёт 1% процессора на каждые 10 МБ
+        Work(new CpuRule(ProgramIdentity.FromPath(Chat)!, 30, TimeSpan.FromMinutes(1), IsOn: true, RuleReaction.Warn), seconds: 300, megabytes: 406);
+
+        Assert.Equal("chat.exe: ЦП 41% дольше 1 мин. Предел в правиле 30%.", Assert.Single(_platform.Tray.Notified));
+        Assert.Null(_view.Shown);
+        Assert.Empty(_platform.Calls);
+    }
+
+    [Fact]
     public void Without_the_icon_the_window_says_it()
     {
         _platform.Tray.Dispose();
@@ -125,13 +136,15 @@ public sealed class RuleAlertsTests : IAsyncDisposable
         Assert.Empty(_platform.Tray.Notified);
     }
 
-    private void Work(RuleReaction reaction, int seconds)
+    private void Work(RuleReaction reaction, int seconds) =>
+        Work(new LimitRule(ProgramIdentity.FromPath(Chat)!, 1L << 30, TimeSpan.FromMinutes(1), IsOn: true, reaction), seconds, megabytes: 3000);
+
+    private void Work(OwnRule rule, int seconds, int megabytes)
     {
-        var rule = new LimitRule(ProgramIdentity.FromPath(Chat)!, 1L << 30, TimeSpan.FromMinutes(1), IsOn: true, reaction);
-        _platform.Rules.Rules = new RuleSet(false, [rule]);
+        _platform.Rules.Rules = new RuleSet(false, []).With(rule);
         for (var second = 0; second < seconds; second += 5)
         {
-            var tree = Tree.Of((1, 0, "chat.exe", 3000));
+            var tree = Tree.Of((1, 0, "chat.exe", megabytes));
             var program = new ProgramSummary
             {
                 Id = "chat",

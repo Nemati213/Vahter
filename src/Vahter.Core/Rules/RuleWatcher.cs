@@ -22,6 +22,7 @@ public sealed class RuleWatcher : IDisposable
     private readonly RuleCloser _closer;
     private readonly TimeProvider _time;
     private readonly MemoryRuleEngine _engine;
+    private readonly CpuRuleEngine _cpu;
 
     // Пишет поток, который следит за окнами. Обёртка в object, чтобы подменять целиком
     private volatile object _lastFocus = FocusSample.Unknown;
@@ -53,6 +54,7 @@ public sealed class RuleWatcher : IDisposable
         _closer = closer;
         _time = time;
         _engine = new MemoryRuleEngine(time);
+        _cpu = new CpuRuleEngine(time);
         _focus.Observed += OnFocus;
         _monitor.FrameReady += OnFrame;
     }
@@ -86,14 +88,19 @@ public sealed class RuleWatcher : IDisposable
 
     private void OnFrame(MonitorFrame frame)
     {
-        if (_checkedAt is { } last && _time.GetElapsedTime(last) < MinStep)
+        // Память меняется медленно, а загрузка измерена только с прошлого кадра: правилам про процессор нужны все кадры
+        var rules = _rules.Get();
+        var isEarly = _checkedAt is { } last && _time.GetElapsedTime(last) < MinStep;
+        if (isEarly && !rules.CpuLimits.Any(rule => rule.IsOn))
+            return;
+
+        var programs = WatchedProgram.From(frame.Programs, key => _describer.Describe(key).ImagePath);
+        _programs = programs;
+        CheckCpu(programs, rules, frame.CapturedAtUtc);
+        if (isEarly)
             return;
 
         _checkedAt = _time.GetTimestamp();
-        var programs = WatchedProgram.From(frame.Programs, key => _describer.Describe(key).ImagePath);
-        _programs = programs;
-
-        var rules = _rules.Get();
         var focus = (FocusSample)_lastFocus;
         foreach (var match in _engine.Evaluate(programs, rules, frame.CapturedAtUtc))
         {
@@ -106,5 +113,25 @@ public sealed class RuleWatcher : IDisposable
         }
 
         _closer.Check(programs, rules, frame, focus);
+    }
+
+    private void CheckCpu(IReadOnlyList<WatchedProgram> programs, RuleSet rules, DateTime atUtc)
+    {
+        foreach (var (program, rule, average) in _cpu.Evaluate(programs, rules.CpuLimits))
+        {
+            var trigger = new RuleTrigger
+            {
+                AtUtc = atUtc,
+                ProgramName = program.Name,
+                ProgramPath = program.Path,
+                HeldFor = rule.HoldFor,
+                PrivateBytes = program.PrivateBytes,
+                WorkingSetBytes = program.WorkingSetBytes,
+                Reaction = rule.Reaction,
+                Cpu = new CpuNote { LimitPercent = rule.Percent, AveragePercent = Math.Round(average, 1) },
+            };
+            _log.Write(trigger);
+            Triggered?.Invoke(trigger);
+        }
     }
 }

@@ -24,7 +24,7 @@ public sealed partial class RulesViewModel : ObservableObject, IRowsPage, IDispo
     private readonly Notice _notice;
     private readonly IUiThread _ui;
     private readonly TimeProvider _time;
-    private readonly MergedRows<string, LimitRule, LimitRow> _limits;
+    private readonly MergedRows<RuleKey, OwnRule, LimitRow> _limits;
     private readonly MergedRows<RuleTrigger, TriggerData, TriggerRow> _triggers;
 
     // Только для потока интерфейса
@@ -54,9 +54,10 @@ public sealed partial class RulesViewModel : ObservableObject, IRowsPage, IDispo
         _notice = notice;
         _ui = ui;
         _time = time;
-        _limits = new(rule => rule.Program.Key, key => new LimitRow(key, Turn, React, Remove, icons));
+        _limits = new(rule => rule.Key, key => new LimitRow(key, Turn, React, Remove, icons));
         _triggers = new(data => data.Trigger, key => new TriggerRow(key, icons));
         Size = Sizes.Single(size => size.Value == 4 * Gigabyte);
+        Share = Shares.Single(share => share.Value == 30);
         Duration = Durations.Single(duration => duration.Value == TimeSpan.FromMinutes(10));
         _watcher.Triggered += OnRecorded;
         _closer.Finished += OnRecorded;
@@ -74,12 +75,22 @@ public sealed partial class RulesViewModel : ObservableObject, IRowsPage, IDispo
     public static string BackgroundAbout { get; } = Format.Text(
         Strings.RuleBackgroundAbout, Format.Percent(BackgroundRule.BusyPercent), Format.Duration(BackgroundRule.BusyFor));
 
+    public static string CpuAbout { get; } = Format.Text(
+        Strings.RuleCpuAbout, Environment.ProcessorCount, Format.Percent(100.0 / Environment.ProcessorCount));
+
     public static IReadOnlyList<ValueChoice<RuleReaction>> Reactions { get; } =
     [
         new(RuleReaction.Record, Strings.ReactionRecord),
         new(RuleReaction.Warn, Strings.ReactionWarn),
         new(RuleReaction.Close, Strings.ReactionClose),
     ];
+
+    public IReadOnlyList<ValueChoice<RuleKind>> Kinds { get; } =
+        [new(RuleKind.Memory, Strings.RuleMoreThan), new(RuleKind.Cpu, Strings.RuleCpuMoreThan)];
+
+    /// <summary>Доли всей машины. Малые нужны: программа, занявшая одно ядро из 16, это всего 6%.</summary>
+    public IReadOnlyList<ValueChoice<double>> Shares { get; } =
+        [.. new double[] { 5, 10, 15, 20, 30, 50, 70, 90 }.Select(percent => new ValueChoice<double>(percent, Format.Percent(percent)))];
 
     public IReadOnlyList<ValueChoice<long>> Sizes { get; } =
         [.. new[] { 1, 1.5, 2, 3, 4, 6, 8, 12 }.Select(count => (long)(count * Gigabyte)).Select(bytes => new ValueChoice<long>(bytes, Format.Bytes(bytes)))];
@@ -103,7 +114,15 @@ public sealed partial class RulesViewModel : ObservableObject, IRowsPage, IDispo
     [ObservableProperty]
     public partial bool IsBackgroundOn { get; set; }
 
-    /// <summary>Из чего выбирать: программы, которые работают сейчас, самые большие первыми.</summary>
+    /// <summary>За чем следит правило, которое сейчас заводят.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsCpu))]
+    [NotifyCanExecuteChangedFor(nameof(AddCommand))]
+    public partial RuleKind Kind { get; set; }
+
+    public bool IsCpu => Kind == RuleKind.Cpu;
+
+    /// <summary>Из чего выбирать: программы, которые работают сейчас, самые большие или самые занятые первыми.</summary>
     [ObservableProperty]
     public partial IReadOnlyList<ProgramChoice> Programs { get; private set; } = [];
 
@@ -117,9 +136,13 @@ public sealed partial class RulesViewModel : ObservableObject, IRowsPage, IDispo
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(AddCommand))]
+    public partial ValueChoice<double>? Share { get; set; }
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(AddCommand))]
     public partial ValueChoice<TimeSpan>? Duration { get; set; }
 
-    /// <summary>Правило у программы одно, поэтому второе заменило бы первое.</summary>
+    /// <summary>Правило такого вида у программы одно, поэтому второе заменило бы первое.</summary>
     [ObservableProperty]
     public partial string AddText { get; private set; } = Strings.RuleAdd;
 
@@ -152,8 +175,9 @@ public sealed partial class RulesViewModel : ObservableObject, IRowsPage, IDispo
         [
             .. _watcher.Programs
                 .Where(program => program.Identity is not null)
-                .OrderByDescending(program => program.PrivateBytes)
-                .Select(program => new ProgramChoice(program.Identity!, Format.Bytes(program.PrivateBytes), program.Identity!.Path)),
+                .OrderByDescending(program => IsCpu ? program.CpuPercent ?? 0 : 0)
+                .ThenByDescending(program => program.PrivateBytes)
+                .Select(program => new ProgramChoice(program.Identity!, Now(program), program.Identity!.Path)),
         ];
         Program = Programs.FirstOrDefault(choice => choice.Program.Key == chosen);
     }
@@ -168,27 +192,33 @@ public sealed partial class RulesViewModel : ObservableObject, IRowsPage, IDispo
     [RelayCommand(CanExecute = nameof(CanAdd))]
     private void Add()
     {
-        if (this is { Program: { } program, Size: { } size, Duration: { } duration })
+        if (this is { Program.Program: { } program, Duration.Value: var holdFor } && CanAdd())
         {
             // Человек правит числа, а что делать, он уже решил
-            var reaction = FindRule(program)?.Reaction ?? RuleReaction.Record;
-            Save(_store.Get().With(new LimitRule(program.Program, size.Value, duration.Value, IsOn: true, reaction)));
+            var reaction = FindRule(Program)?.Reaction ?? RuleReaction.Record;
+            Save(_store.Get().With(IsCpu
+                ? new CpuRule(program, Share!.Value, holdFor, IsOn: true, reaction)
+                : new LimitRule(program, Size!.Value, holdFor, IsOn: true, reaction)));
             Program = null;
         }
     }
 
-    private bool CanAdd() => this is { Program: not null, Size: not null, Duration: not null };
+    private bool CanAdd() => Program is not null && Duration is not null && (IsCpu ? Share is not null : Size is not null);
 
-    private void Turn(string key, bool isOn)
+    private string Now(WatchedProgram program) => !IsCpu ? Format.Bytes(program.PrivateBytes)
+        : program.CpuPercent is { } percent ? Format.Percent(percent)
+        : Strings.UnknownValue;
+
+    private void Turn(RuleKey key, bool isOn)
     {
         var rules = _store.Get();
-        if (rules.Limits.FirstOrDefault(rule => rule.Program.Key == key) is { } rule)
+        if (rules.Find(key) is { } rule)
             Save(rules.With(rule with { IsOn = isOn }));
     }
 
-    private async void React(string key, RuleReaction reaction)
+    private async void React(RuleKey key, RuleReaction reaction)
     {
-        if (_store.Get().Limits.FirstOrDefault(rule => rule.Program.Key == key) is not { } asked)
+        if (_store.Get().Find(key) is not { } asked)
             return;
 
         var question = new Question(
@@ -205,7 +235,7 @@ public sealed partial class RulesViewModel : ObservableObject, IRowsPage, IDispo
 
         // Пока человек думал, правило могли поменять. Разрешение он давал тому, которое видел
         var rules = _store.Get();
-        if (rules.Limits.Contains(asked))
+        if (rules.Find(key) == asked)
             Save(rules.With(asked with { Reaction = reaction }));
         else
             ShowRules();
@@ -224,7 +254,7 @@ public sealed partial class RulesViewModel : ObservableObject, IRowsPage, IDispo
             Save(_store.Get() with { OnGrowth = reaction });
     }
 
-    private void Remove(string key) => Save(_store.Get().Without(key));
+    private void Remove(RuleKey key) => Save(_store.Get().Without(key));
 
     private void Save(RuleSet rules)
     {
@@ -243,12 +273,27 @@ public sealed partial class RulesViewModel : ObservableObject, IRowsPage, IDispo
         GrowthReaction = rules.OnGrowth;
         IsBackgroundOn = rules.IsBackgroundOn;
         _isReading = false;
-        _limits.Apply(rules.Limits);
+        _limits.Apply([.. rules.Limits, .. rules.CpuLimits]);
         AddText = FindRule(Program) is null ? Strings.RuleAdd : Strings.RuleChange;
     }
 
-    private LimitRule? FindRule(ProgramChoice? choice) =>
-        choice is null ? null : _store.Get().Limits.FirstOrDefault(rule => rule.Program.Key == choice.Program.Key);
+    private OwnRule? FindRule(ProgramChoice? choice) =>
+        choice is null ? null : _store.Get().Find(new RuleKey(Kind, choice.Program.Key));
+
+    private void ShowChosenRule()
+    {
+        var rule = FindRule(Program);
+        AddText = rule is null ? Strings.RuleAdd : Strings.RuleChange;
+        if (rule is null)
+            return;
+
+        // Правят то, что уже есть. Чисел из файла в списке может и не быть, тогда остаётся прежний выбор
+        if (rule is LimitRule limit)
+            Size = Sizes.FirstOrDefault(size => size.Value == limit.Bytes) ?? Size;
+        if (rule is CpuRule cpu)
+            Share = Shares.FirstOrDefault(share => share.Value == cpu.Percent) ?? Share;
+        Duration = Durations.FirstOrDefault(duration => duration.Value == rule.HoldFor) ?? Duration;
+    }
 
     private void OnRecorded(RuleTrigger trigger) => _ui.Post(() =>
     {
@@ -308,17 +353,13 @@ public sealed partial class RulesViewModel : ObservableObject, IRowsPage, IDispo
             ReactToGrowth(value);
     }
 
-    partial void OnProgramChanged(ProgramChoice? value)
+    partial void OnKindChanged(RuleKind value)
     {
-        var rule = FindRule(value);
-        AddText = rule is null ? Strings.RuleAdd : Strings.RuleChange;
-        if (rule is null)
-            return;
-
-        // Правят то, что уже есть. Чисел из файла в списке может и не быть, тогда остаётся прежний выбор
-        Size = Sizes.FirstOrDefault(size => size.Value == rule.Bytes) ?? Size;
-        Duration = Durations.FirstOrDefault(duration => duration.Value == rule.HoldFor) ?? Duration;
+        RefreshPrograms();
+        ShowChosenRule();
     }
+
+    partial void OnProgramChanged(ProgramChoice? value) => ShowChosenRule();
 
     partial void OnSearchChanged(string value) => ShowTriggers();
 }

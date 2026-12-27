@@ -47,6 +47,10 @@ public sealed class RuleFilesTests : IDisposable
 
         Assert.Equal((true, RuleReaction.Record, true), (rules.IsGrowthOn, rules.OnGrowth, rules.IsBackgroundOn));
         Assert.Equal(RuleReaction.Record, Assert.Single(rules.Limits).Reaction);
+
+        // Правил про процессор тогда не было, и это не ошибка в файле
+        Assert.Empty(rules.CpuLimits);
+        Assert.False(File.Exists(_path + ".bad"));
     }
 
     [Fact]
@@ -66,7 +70,37 @@ public sealed class RuleFilesTests : IDisposable
         var changed = Machine.Limit(Machine.Editor.ToUpperInvariant(), 4, 30);
 
         Assert.Equal([changed, rules.Limits[1]], rules.With(changed).Limits);
-        Assert.Equal([rules.Limits[1]], rules.Without(changed.Program.Key).Limits);
+        Assert.Equal([rules.Limits[1]], rules.Without(changed.Key).Limits);
+    }
+
+    [Fact]
+    public void Rules_about_memory_and_cpu_do_not_replace_each_other()
+    {
+        var memory = Machine.Limit(Machine.Editor, 2, 10);
+        var cpu = Machine.Cpu(Machine.Editor, 30, 5);
+        var rules = RuleSet.Default.With(memory).With(cpu);
+        Assert.Equal((memory, cpu), (rules.Find(memory.Key), rules.Find(cpu.Key)));
+
+        var changed = Machine.Cpu(Machine.Editor.ToUpperInvariant(), 50, 1);
+        Assert.Equal([changed], rules.With(changed).CpuLimits);
+        Assert.Equal([memory], rules.With(changed).Limits);
+
+        Assert.Equal((1, 0), (rules.Without(cpu.Key).Limits.Count, rules.Without(cpu.Key).CpuLimits.Count));
+        Assert.Equal((0, 1), (rules.Without(memory.Key).Limits.Count, rules.Without(memory.Key).CpuLimits.Count));
+    }
+
+    [Fact]
+    public void Cpu_rules_survive_a_restart_but_never_get_permission_to_close()
+    {
+        var first = Machine.Cpu(Machine.Editor, 6.5, 10, reaction: RuleReaction.Warn);
+        var second = Machine.Cpu(@"D:\Игры\игра.exe", 50, 5, isOn: false);
+        var closing = Machine.Cpu(@"D:\c.exe", 50, 5, reaction: RuleReaction.Close);
+        var always = Machine.Cpu(@"D:\d.exe", 0, 5);
+        var atOnce = Machine.Cpu(@"D:\e.exe", 50, 0);
+        Assert.True(new JsonRuleStore(_path).TrySet(
+            RuleSet.Default.With(first).With(second).With(closing).With(always).With(atOnce)));
+
+        Assert.Equal([first, second, closing with { Reaction = RuleReaction.Record }], new JsonRuleStore(_path).Get().CpuLimits);
     }
 
     [Theory]
@@ -140,6 +174,25 @@ public sealed class RuleFilesTests : IDisposable
 
         Assert.Equal([end, start], log.ReadRecent(10));
         Assert.Null(log.ReadRecent(1)[0].Close);
+    }
+
+    [Fact]
+    public void Cpu_note_comes_back_whole()
+    {
+        var log = new JsonLinesRuleLog(_folder.PathTo("rules-log.jsonl"));
+        var trigger = new RuleTrigger
+        {
+            AtUtc = new DateTime(2026, 12, 28, 10, 0, 0, DateTimeKind.Utc),
+            ProgramName = "игра.exe",
+            HeldFor = TimeSpan.FromMinutes(5),
+            PrivateBytes = 7,
+            WorkingSetBytes = 3,
+            Reaction = RuleReaction.Warn,
+            Cpu = new CpuNote { LimitPercent = 30, AveragePercent = 41.3 },
+        };
+        log.Write(trigger);
+
+        Assert.Equal(trigger, Assert.Single(log.ReadRecent(10)));
     }
 
     [Fact]

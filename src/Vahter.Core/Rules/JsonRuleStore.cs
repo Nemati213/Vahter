@@ -49,6 +49,10 @@ public sealed class JsonRuleStore : IRuleStore
                         .Where(rule => rule is { Program: not null, Bytes: > 0 } && rule.HoldFor > TimeSpan.Zero)
                         .DistinctBy(rule => rule.Program.Key)
                         .Select(rule => rule with { Reaction = Known(rule.Reaction) })],
+                    CpuLimits = [.. rules.CpuLimits
+                        .Where(rule => rule is { Program: not null, Percent: > 0 } && rule.HoldFor > TimeSpan.Zero)
+                        .DistinctBy(rule => rule.Program.Key)
+                        .Select(rule => rule with { Reaction = rule.Reaction == RuleReaction.Warn ? RuleReaction.Warn : RuleReaction.Record })],
                     OnGrowth = Known(rules.OnGrowth),
                 }
                 : null;

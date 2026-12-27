@@ -309,8 +309,11 @@ public sealed class MainWindowTests
         platform.Rules.Rules = RuleSet.Default;
         for (var i = 0; i < 8; i++)
         {
-            platform.Rules.Rules = platform.Rules.Rules.With(new LimitRule(
-                new UsageProgram($"P{i}", $"p{i}.exe", $@"C:\p{i}.exe"), 12L << 30, TimeSpan.FromHours(1), IsOn: true));
+            // У p0 два правила, про память и про процессор: имена у строк одинаковые, а правила разные
+            var program = new UsageProgram($"P{i}", $"p{i}.exe", $@"C:\p{i}.exe");
+            platform.Rules.Rules = platform.Rules.Rules.With(new LimitRule(program, 12L << 30, TimeSpan.FromHours(1), IsOn: true));
+            if (i == 0)
+                platform.Rules.Rules = platform.Rules.Rules.With(new CpuRule(program, 90, TimeSpan.FromHours(1), IsOn: true));
             platform.Rules.Write(new RuleTrigger
             {
                 AtUtc = DateTime.UtcNow.AddMinutes(-i),
@@ -327,19 +330,29 @@ public sealed class MainWindowTests
         WaitFor(() => model.Rules.Triggers.Count == 8);
         Assert.False(window.UsagePage.IsVisible);
         Assert.Equal("Правила", window.TitleText.Text);
-        Assert.Equal(8, model.Rules.Limits.Count);
+        Assert.Equal(9, model.Rules.Limits.Count);
 
         // Много своих правил не вытесняет список, и места хватает даже в самом маленьком окне
         var longest = Format.Text(Strings.RuleLimit, Format.Bytes(12L << 30), Format.Minutes(TimeSpan.FromHours(1)));
-        foreach (var (width, height) in new[] { (720.0, 480.0), (1200, 760) })
+        var longestCpu = Format.Text(Strings.RuleCpuLimit, Format.Percent(90), Format.Minutes(TimeSpan.FromHours(1)));
+        foreach (var (width, height, kind) in new[]
+                 {
+                     (720.0, 480.0, RuleKind.Memory), (720, 480, RuleKind.Cpu), (1200, 760, RuleKind.Cpu), (1200, 760, RuleKind.Memory),
+                 })
         {
             (window.Width, window.Height) = (width, height);
+            page.KindBox.SelectedValue = kind;
             Settle();
             window.UpdateLayout();
+            Assert.Equal((kind, kind == RuleKind.Cpu, kind == RuleKind.Cpu), (model.Rules.Kind, page.ShareBox.IsVisible, page.CpuAboutText.IsVisible));
             Assert.True(page.List.ActualHeight >= 90, $"{width}: список {page.List.ActualHeight}");
 
+            // В обычном окне всё, из чего складывается правило, стоит в одну строку с кнопкой
+            if (width >= 1200)
+                Assert.Equal(page.ProgramBox.TranslatePoint(default, page).Y, page.AddButton.TranslatePoint(default, page).Y, 4.0);
+
             // Имя и условие правила не сжаты соседями
-            foreach (var text in Descendants(page.LimitList).OfType<System.Windows.Controls.TextBlock>().Where(x => x.Text.StartsWith("p0", StringComparison.Ordinal) || x.Text == longest))
+            foreach (var text in Descendants(page.LimitList).OfType<System.Windows.Controls.TextBlock>().Where(x => x.Text.StartsWith("p0", StringComparison.Ordinal) || x.Text == longest || x.Text == longestCpu))
             {
                 var whole = new System.Windows.Controls.TextBlock { Text = text.Text, FontSize = text.FontSize, FontFamily = window.FontFamily };
                 whole.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
@@ -349,7 +362,7 @@ public sealed class MainWindowTests
 
         // Самые длинные тексты видны целиком: из них складывается ответ, ради которого проба и нужна
         var columns = ((System.Windows.Controls.GridView)page.List.View).Columns;
-        foreach (var (column, text, margin) in new[] { (2, longest, 0), (3, Strings.DoneWaiting, 0), (4, Strings.CloseProtected, 0), (4, Strings.CloseFocusUnknown, 0),
+        foreach (var (column, text, margin) in new[] { (2, longest, 0), (2, Format.Text(Strings.RuleCpuHeld, "100%", Format.Minutes(TimeSpan.FromHours(1))), 0), (3, Strings.DoneWaiting, 0), (4, Strings.CloseProtected, 0), (4, Strings.CloseFocusUnknown, 0),
                      (2, Format.Text(Strings.RuleBusy, "100%", "100%"), 0), (3, Format.Text(Strings.DoneWouldEnd, "59 мин 59 с"), 0),
                      (4, Strings.SlowOwnPriority, 0), (4, Strings.SlowProtected, 0), (4, Strings.EndNobodyAtScreen, 0) })
         {
@@ -374,7 +387,13 @@ public sealed class MainWindowTests
         // Что делает правило, видно сразу, и пока это только запись
         Assert.Equal(Strings.ReactionRecord, page.GrowthReactionBox.Text);
         var boxes = Descendants(page.LimitList).OfType<System.Windows.Controls.ComboBox>().ToList();
-        Assert.Equal(8, boxes.Count);
+        Assert.Equal(9, boxes.Count);
+
+        // Закрывать правило про процессор не умеет, и выбрать это нельзя
+        Assert.Equal((3, 2), (boxes[0].Items.Count, boxes[8].Items.Count));
+        boxes[8].SelectedValue = RuleReaction.Warn;
+        Assert.Equal(RuleReaction.Warn, platform.Rules.Rules.CpuLimits[0].Reaction);
+        boxes[8].SelectedValue = RuleReaction.Record;
         Assert.All(boxes, x => Assert.Equal(Strings.ReactionRecord, x.Text));
 
         // Разрешение закрывать спрашивают, и отказ возвращает прежний выбор
