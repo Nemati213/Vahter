@@ -130,6 +130,11 @@ public sealed class MainWindowTests
         Assert.All(Descendants(window).OfType<InfoBar>(), bar => Assert.Equal("Закрыть сообщение",
             AutomationProperties.GetName((DependencyObject)bar.Template.FindName("CloseButton", bar))));
 
+        // Поле ниже обычного, и со своими отступами WPF-UI срезало бы буквам низ
+        var search = window.SearchBox;
+        Assert.True(search.ExtentHeight > 0 && search.ViewportHeight >= search.ExtentHeight - 0.5,
+            $"Поиск: строке нужно {search.ExtentHeight}, а места {search.ViewportHeight}");
+
         foreach (var width in new[] { 720.0, 959, 960, 1200 })
         {
             window.Width = width;

@@ -276,6 +276,7 @@
                             Width="360"
                             Height="32"
                             Margin="16,0,0,0"
+                            Padding="10,5,10,6"
                             VerticalAlignment="Center"
                             AutomationProperties.Name="{x:Static res:Strings.SearchPlaceholder}"
                             KeyDown="OnSearchKeyDown"
