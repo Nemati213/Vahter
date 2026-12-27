@@ -1,0 +1,124 @@
+using Vahter.Core.Rules;
+using Vahter.Core.Tests.Journal;
+
+namespace Vahter.Core.Tests.Rules;
+
+public sealed class RuleFilesTests : IDisposable
+{
+    private readonly TempFolder _folder = new();
+    private readonly string _path;
+
+    public RuleFilesTests() => _path = _folder.PathTo("rules.json");
+
+    public void Dispose() => _folder.Dispose();
+
+    [Fact]
+    public void Without_a_file_only_growth_is_on()
+    {
+        var rules = new JsonRuleStore(_path).Get();
+
+        Assert.True(rules.IsGrowthOn);
+        Assert.Empty(rules.Limits);
+        Assert.False(File.Exists(_path));
+    }
+
+    [Fact]
+    public void Rules_survive_a_restart()
+    {
+        var first = Machine.Limit(Machine.Editor, 2, 10);
+        var second = Machine.Limit(@"D:\Игры\игра.exe", 6, 5, isOn: false);
+        Assert.True(new JsonRuleStore(_path).TrySet(new RuleSet(false, [first, second])));
+
+        var rules = new JsonRuleStore(_path).Get();
+
+        Assert.False(rules.IsGrowthOn);
+        Assert.Equal([first, second], rules.Limits);
+        Assert.Equal(_path, Assert.Single(Directory.GetFiles(Path.GetDirectoryName(_path)!)));
+    }
+
+    [Fact]
+    public void One_program_has_one_rule()
+    {
+        var rules = RuleSet.Default.With(Machine.Limit(Machine.Editor, 2, 10)).With(Machine.Limit(@"D:\b.exe", 1, 1));
+        var changed = Machine.Limit(Machine.Editor.ToUpperInvariant(), 4, 30);
+
+        Assert.Equal([changed, rules.Limits[1]], rules.With(changed).Limits);
+        Assert.Equal([rules.Limits[1]], rules.Without(changed.Program.Key).Limits);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("null")]
+    [InlineData("{}")]
+    [InlineData("{\"isGrowthOn\":true,\"limits\":null}")]
+    [InlineData("{\"isGrowthOn\":true,\"limits\":[{\"program\"")]
+    public void Broken_file_is_set_aside(string content)
+    {
+        File.WriteAllText(_path, content);
+        var store = new JsonRuleStore(_path);
+
+        Assert.Same(RuleSet.Default, store.Get());
+        Assert.Equal(content, File.ReadAllText(_path + ".bad"));
+        Assert.True(store.TrySet(new RuleSet(false, [])));
+    }
+
+    [Fact]
+    public void Rule_that_would_fire_on_everything_is_dropped()
+    {
+        var good = Machine.Limit(Machine.Editor, 2, 10);
+        new JsonRuleStore(_path).TrySet(new RuleSet(true, [good with { Bytes = 0 }, good with { HoldFor = TimeSpan.Zero }, good, good]));
+
+        Assert.Equal(good, Assert.Single(new JsonRuleStore(_path).Get().Limits));
+    }
+
+    [Fact]
+    public void Unreadable_file_is_not_overwritten()
+    {
+        var rules = new RuleSet(false, [Machine.Limit(Machine.Editor, 2, 10)]);
+        Assert.True(new JsonRuleStore(_path).TrySet(rules));
+        var store = new JsonRuleStore(_path);
+
+        using (new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            Assert.True(store.Get().IsGrowthOn);
+            Assert.False(store.TrySet(RuleSet.Default));
+        }
+
+        Assert.Equal(rules.Limits, store.Get().Limits);
+    }
+
+    [Fact]
+    public void Failed_write_keeps_the_old_rules()
+    {
+        var file = _folder.PathTo("file");
+        File.WriteAllText(file, "x");
+        var store = new JsonRuleStore(Path.Combine(file, "rules.json"));
+
+        Assert.False(store.TrySet(new RuleSet(false, [])));
+        Assert.True(store.Get().IsGrowthOn);
+    }
+
+    [Fact]
+    public void Triggers_come_back_whole_and_newest_first()
+    {
+        var log = new JsonLinesRuleLog(_folder.PathTo("rules-log.jsonl"));
+        var growth = new RuleTrigger
+        {
+            AtUtc = new DateTime(2026, 12, 27, 10, 0, 0, DateTimeKind.Utc),
+            ProgramName = "игра.exe",
+            ProgramPath = @"D:\Игры\игра.exe",
+            HeldFor = GrowthRule.HoldFor,
+            GrowthBytes = 5,
+            PrivateBytes = 7,
+            WorkingSetBytes = 3,
+            Close = CloseForecast.InUse,
+        };
+        var limit = growth with { LimitBytes = 6, GrowthBytes = 0, ProgramPath = null, Close = CloseForecast.Protected };
+        log.Write(growth);
+        File.AppendAllText(_folder.PathTo("rules-log.jsonl"), "мусор\n{}\nnull\n");
+        log.Write(limit);
+
+        Assert.Equal([limit, growth], log.ReadRecent(10));
+        Assert.Contains("игра.exe", File.ReadAllText(_folder.PathTo("rules-log.jsonl")), StringComparison.Ordinal);
+    }
+}

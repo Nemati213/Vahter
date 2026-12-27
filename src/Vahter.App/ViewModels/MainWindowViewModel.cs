@@ -26,7 +26,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private const int ProgramsPage = 1;
     private const int HistoryPage = 2;
     private const int UsagePage = 3;
-    private const int SettingsPage = 4;
+    private const int RulesPage = 4;
+    private const int SettingsPage = 5;
     private const long HoldMilliseconds = 3000;
 
     // Кадры приходят раз в секунду или в пять, поэтому между чистками всегда меньше минуты
@@ -80,6 +81,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         ProcessActions actions,
         HistoryViewModel history,
         UsageViewModel usage,
+        RulesViewModel rules,
         SettingsViewModel settings,
         IIconLoader icons,
         Notice notice,
@@ -94,6 +96,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _time = time;
         History = history;
         Usage = usage;
+        Rules = rules;
         Settings = settings;
         Notice = notice;
         Memory = new MemoryViewModel(time);
@@ -131,6 +134,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public UsageViewModel Usage { get; }
 
+    public RulesViewModel Rules { get; }
+
     public SettingsViewModel Settings { get; }
 
     public Notice Notice { get; }
@@ -145,7 +150,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public SortOrder CurrentSort => IsProgramsPage ? _programSort : _query.Sort;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsListPage), nameof(IsProcessesPage), nameof(IsProgramsPage), nameof(IsHistoryPage), nameof(IsUsagePage), nameof(IsSettingsPage), nameof(PageTitle))]
+    [NotifyPropertyChangedFor(nameof(IsListPage), nameof(IsProcessesPage), nameof(IsProgramsPage), nameof(IsHistoryPage), nameof(IsUsagePage), nameof(IsRulesPage), nameof(IsSettingsPage), nameof(PageTitle))]
     public partial int PageIndex { get; set; }
 
     public bool HasSelection => Selected is not null;
@@ -161,6 +166,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public bool IsUsagePage => PageIndex == UsagePage;
 
+    public bool IsRulesPage => PageIndex == RulesPage;
+
     public bool IsSettingsPage => PageIndex == SettingsPage;
 
     public string PageTitle => PageIndex switch
@@ -168,6 +175,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         ProgramsPage => Strings.PagePrograms,
         HistoryPage => Strings.PageHistory,
         UsagePage => Strings.PageUsage,
+        RulesPage => Strings.PageRules,
         SettingsPage => Strings.PageSettings,
         _ => Strings.PageProcesses,
     };
@@ -345,13 +353,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             await _actions.ResumeAsync(process.Key, process.ImageName);
     }
 
-    private static bool HasNoList(int page) => page is HistoryPage or UsagePage or SettingsPage;
+    private static bool HasNoList(int page) => page is HistoryPage or UsagePage or RulesPage or SettingsPage;
 
-    /// <summary>Страницы, которые спрашивают службу или реестр, только пока они на экране.</summary>
+    /// <summary>Страницы, которые спрашивают службу, диск или реестр, только пока они на экране.</summary>
     private void ShowOtherPages()
     {
         History.SetShown(_isActive && IsHistoryPage);
         Usage.SetShown(_isActive && IsUsagePage);
+        Rules.SetShown(_isActive && IsRulesPage);
         if (_isActive && IsSettingsPage)
             Settings.Refresh();
     }
@@ -384,6 +393,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _query = _query with { Search = value.Trim() };
         History.Search = _query.Search;
         Usage.Search = _query.Search;
+        Rules.Search = _query.Search;
         _pump.Request();
     }
 

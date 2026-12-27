@@ -94,6 +94,7 @@ public partial class MainWindow : FluentWindow
 
     private RowFocus ActiveFocus =>
         _model.IsUsagePage ? UsagePage.RowFocus
+        : _model.IsRulesPage ? RulesPage.RowFocus
         : _model.IsHistoryPage ? HistoryPage.RowFocus
         : _model.IsProgramsPage ? _programFocus : _processFocus;
 
@@ -279,6 +280,7 @@ public partial class MainWindow : FluentWindow
         back(_programFocus);
         back(HistoryPage.RowFocus);
         back(UsagePage.RowFocus);
+        back(RulesPage.RowFocus);
     });
 
     private void OnToggleClick(object sender, RoutedEventArgs e)

@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Vahter.App.Lists;
 using Vahter.App.Shell;
 using Vahter.App.ViewModels;
+using Vahter.Core.Rules;
 
 namespace Vahter.App;
 
@@ -25,6 +26,8 @@ internal static class AppServices
         services.AddSingleton<TrayPresence>();
         services.AddSingleton<HistoryViewModel>();
         services.AddSingleton<UsageViewModel>();
+        services.AddSingleton<RuleTrial>();
+        services.AddSingleton<RulesViewModel>();
         services.AddSingleton<SettingsViewModel>();
         services.AddSingleton<MainWindowViewModel>();
         services.AddSingleton<MainWindow>();

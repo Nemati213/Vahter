@@ -11,7 +11,8 @@ namespace Vahter.App.ViewModels;
 /// Страница, которую наполняет служба. Спрашивает её, только пока сама на экране. Служба не ответила:
 /// прежние данные остаются с пометкой, а если их не было, вместо них причина словами.
 /// </summary>
-public abstract partial class ServicePageViewModel(IServiceClient client, IUiThread ui, TimeProvider time) : ObservableObject, IDisposable
+public abstract partial class ServicePageViewModel(IServiceClient client, IUiThread ui, TimeProvider time)
+    : ObservableObject, IRowsPage, IDisposable
 {
     /// <summary>Служба пишет на диск раз в минуту, чаще спрашивать незачем.</summary>
     internal static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(30);
@@ -21,7 +22,6 @@ public abstract partial class ServicePageViewModel(IServiceClient client, IUiThr
     private ITimer? _timer;
     private DateTime _shownUntil;
 
-    /// <summary>true перед обновлением списка, false после: страница возвращает фокус на место.</summary>
     public event Action<bool>? RowsChanging;
 
     [ObservableProperty]

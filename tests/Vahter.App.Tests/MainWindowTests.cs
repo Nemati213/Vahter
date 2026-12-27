@@ -14,11 +14,13 @@ using Vahter.App.Shell;
 using Vahter.App.ViewModels;
 using Vahter.Core.Actions;
 using Vahter.Core.Desktop;
+using Vahter.Core.History;
 using Vahter.Core.Ipc;
 using Vahter.Core.Memory;
 using Vahter.Core.Monitoring;
 using Vahter.Core.Programs;
 using Vahter.Core.Protection;
+using Vahter.Core.Rules;
 using Vahter.Tests.Shared;
 using Wpf.Ui.Controls;
 
@@ -64,6 +66,7 @@ public sealed class MainWindowTests
         window.ShowInTaskbar = false;
         window.Show();
 
+        platform.Paths[Tree.Key(20)] = @"C:\Apps\chrome.exe";
         var tree = Tree.Of((10, 0, "explorer.exe", 10), (20, 10, "chrome.exe", 100));
         var program = new ProgramSummary
         {
@@ -178,6 +181,7 @@ public sealed class MainWindowTests
         Assert.Null(history.Moment);
 
         ShowUsage(window, model);
+        ShowRules(platform, window, model);
         model.PageIndex = 0;
         WaitFor(() => window.ProcessList.IsVisible);
         model.Selected = model.Processes.First(row => row.Key == Tree.Key(20));
@@ -221,6 +225,62 @@ public sealed class MainWindowTests
         Settle();
         Assert.True(model.Usage.Rows.Count > before);
         Assert.Same(focused, ((FrameworkElement)Keyboard.FocusedElement).DataContext);
+    }
+
+    private static void ShowRules(FakePlatform platform, MainWindow window, MainWindowViewModel model)
+    {
+        var page = window.RulesPage;
+        platform.Rules.Rules = RuleSet.Default;
+        for (var i = 0; i < 8; i++)
+        {
+            platform.Rules.Rules = platform.Rules.Rules.With(new LimitRule(
+                new UsageProgram($"P{i}", $"p{i}.exe", $@"C:\p{i}.exe"), 12L << 30, TimeSpan.FromHours(1), IsOn: true));
+            platform.Rules.Write(new RuleTrigger
+            {
+                AtUtc = DateTime.UtcNow.AddMinutes(-i),
+                ProgramName = $"p{i}.exe",
+                LimitBytes = 12L << 30,
+                HeldFor = TimeSpan.FromHours(1),
+                PrivateBytes = 13L << 30,
+                WorkingSetBytes = 1L << 30,
+                Close = CloseForecast.Protected,
+            });
+        }
+
+        model.PageIndex = 4;
+        WaitFor(() => model.Rules.Triggers.Count == 8);
+        Assert.False(window.UsagePage.IsVisible);
+        Assert.Equal("Правила", window.TitleText.Text);
+        Assert.Equal(8, model.Rules.Limits.Count);
+
+        // Много своих правил не вытесняет список, и места хватает даже в самом маленьком окне
+        foreach (var (width, height) in new[] { (720.0, 480.0), (1200, 760) })
+        {
+            (window.Width, window.Height) = (width, height);
+            Settle();
+            window.UpdateLayout();
+            Assert.True(page.List.ActualHeight >= 90, $"{width}: список {page.List.ActualHeight}");
+        }
+
+        // Самые длинные тексты видны целиком: из них складывается ответ, ради которого проба и нужна
+        var columns = ((System.Windows.Controls.GridView)page.List.View).Columns;
+        var longest = Format.Text(Strings.RuleLimit, Format.Bytes(12L << 30), Format.Minutes(TimeSpan.FromHours(1)));
+        foreach (var (column, text, margin) in new[] { (2, longest, 0), (5, Strings.CloseProtected, 16) })
+        {
+            var natural = new System.Windows.Controls.TextBlock { Text = text, FontSize = 12, FontFamily = window.FontFamily };
+            natural.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            Assert.True(natural.DesiredSize.Width + margin + 12 <= columns[column].Width, $"{text}: {natural.DesiredSize.Width} в {columns[column].Width}");
+        }
+
+        // Программу выбирают из тех, что работают сейчас. Имя и путь слышны и диктору
+        var box = page.ProgramBox;
+        box.IsDropDownOpen = true;
+        WaitFor(() => model.Rules.Programs.Count == 1);
+        box.IsDropDownOpen = false;
+        box.SelectedIndex = 0;
+        Assert.Contains(@"C:\Apps\chrome.exe", model.Rules.Program!.ToString(), StringComparison.Ordinal);
+        Assert.True(model.Rules.AddCommand.CanExecute(null));
+        platform.Rules.Rules = RuleSet.Default;
     }
 
     /// <summary>В шаблоне WPF-UI на стыке полос прокрутки две белые линии. Сменится имя шаблона, и они вернутся.</summary>
@@ -311,7 +371,6 @@ public sealed class MainWindowTests
 
     private static void ConfirmKill(FakePlatform platform, MainWindow window, MainWindowViewModel model)
     {
-        platform.Paths[Tree.Key(20)] = @"C:\Apps\chrome.exe";
         platform.Plan = new TreePlan(Tree.Key(20), ProtectionVerdict.Allow, []);
         model.KillTreeCommand.Execute(null);
         Press(WaitForDialog(window), "CloseButton");
@@ -396,7 +455,7 @@ public sealed class MainWindowTests
 
         // Настройки читаются при открытии страницы
         platform.Autostart.State = AutostartState.BlockedInWindows;
-        model.PageIndex = 4;
+        model.PageIndex = 5;
         Settle();
         window.UpdateLayout();
         Assert.True(model.Settings.IsAutostart);

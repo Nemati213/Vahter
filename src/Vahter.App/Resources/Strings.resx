@@ -687,4 +687,88 @@
   <data name="SettingsServiceOff" xml:space="preserve">
     <value>Закрыть программу, запущенную от администратора, Vahter обычно может и сам. Заморозить её или сменить ей приоритет могла бы служба Vahter, но ей это не разрешено. Разрешение даёт администратор при установке службы</value>
   </data>
+  <data name="PageRules" xml:space="preserve">
+    <value>Правила</value>
+  </data>
+  <data name="RulesTrial" xml:space="preserve">
+    <value>Пробный режим: Vahter только записывает, что сработало бы. Он никого не закрывает и ни о чём не предупреждает.</value>
+  </data>
+  <data name="RulesWhenOpen" xml:space="preserve">
+    <value>Правила проверяются, пока Vahter открыт или стоит у часов.</value>
+  </data>
+  <data name="RuleGrowth" xml:space="preserve">
+    <value>Программа разрослась</value>
+  </data>
+  <data name="RuleGrowthAbout" xml:space="preserve">
+    <value>Выделенная память выросла на {0} ГБ за час, и это держится {1}. Первые {2} после запуска не в счёт</value>
+  </data>
+  <data name="RulesOwn" xml:space="preserve">
+    <value>Свои правила</value>
+  </data>
+  <data name="RuleLimit" xml:space="preserve">
+    <value>больше {0} дольше {1}</value>
+  </data>
+  <data name="RuleGrown" xml:space="preserve">
+    <value>выросла на {0} за час</value>
+  </data>
+  <data name="RuleRemove" xml:space="preserve">
+    <value>Убрать правило для {0}</value>
+  </data>
+  <data name="RuleProgram" xml:space="preserve">
+    <value>Для какой программы правило</value>
+  </data>
+  <data name="RuleMoreThan" xml:space="preserve">
+    <value>выделено больше</value>
+  </data>
+  <data name="RuleLongerThan" xml:space="preserve">
+    <value>дольше</value>
+  </data>
+  <data name="RuleAdd" xml:space="preserve">
+    <value>Добавить правило</value>
+  </data>
+  <data name="RuleChange" xml:space="preserve">
+    <value>Изменить правило</value>
+  </data>
+  <data name="RulesNotSaved" xml:space="preserve">
+    <value>Не удалось записать правила на диск. Действуют прежние</value>
+  </data>
+  <data name="RulesTriggered" xml:space="preserve">
+    <value>Что сработало бы</value>
+  </data>
+  <data name="RulesNothingYet" xml:space="preserve">
+    <value>Пока ничего. Когда правило сработает, здесь появится строка</value>
+  </data>
+  <data name="ColumnWhen" xml:space="preserve">
+    <value>Когда</value>
+  </data>
+  <data name="ColumnRule" xml:space="preserve">
+    <value>Что случилось</value>
+  </data>
+  <data name="ColumnWouldClose" xml:space="preserve">
+    <value>Закрыл бы?</value>
+  </data>
+  <data name="TipWouldFree" xml:space="preserve">
+    <value>Сколько было в оперативке. Больше этого закрытие не освободило бы, обычно выходит меньше: общее у нескольких процессов посчитано несколько раз</value>
+  </data>
+  <data name="TipWouldClose" xml:space="preserve">
+    <value>Закрыл бы Vahter программу, если бы правила уже действовали. Закрывать стоит, только когда памяти не хватает и вы в программе не работаете</value>
+  </data>
+  <data name="CloseYes" xml:space="preserve">
+    <value>да</value>
+  </data>
+  <data name="CloseEnoughMemory" xml:space="preserve">
+    <value>нет, памяти хватало</value>
+  </data>
+  <data name="CloseInUse" xml:space="preserve">
+    <value>нет, вы в ней работали</value>
+  </data>
+  <data name="CloseFocusUnknown" xml:space="preserve">
+    <value>нет, активное окно неизвестно</value>
+  </data>
+  <data name="CloseManyInside" xml:space="preserve">
+    <value>нет, неизвестно, что внутри</value>
+  </data>
+  <data name="CloseProtected" xml:space="preserve">
+    <value>нет, сам Vahter её не закрывает</value>
+  </data>
 </root>

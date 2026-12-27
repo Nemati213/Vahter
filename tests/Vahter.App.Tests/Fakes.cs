@@ -10,8 +10,10 @@ using Vahter.Core.Ipc;
 using Vahter.Core.Monitoring;
 using Vahter.Core.Processes;
 using Vahter.Core.Protection;
+using Vahter.Core.Rules;
 using Vahter.Core.Suspension;
 using Vahter.Core.Tree;
+using Vahter.Core.Usage;
 
 namespace Vahter.App.Tests;
 
@@ -188,6 +190,55 @@ internal sealed class FakeSettings : IAppSettings
     public bool IsTrayExplained { get; set; }
 }
 
+/// <summary>Правила и всё, что им нужно: хранилище, записи, активное окно и политика.</summary>
+internal sealed class FakeRules : IRuleStore, IRuleLog, IFocusSource, IProtectionPolicy
+{
+    private readonly List<RuleTrigger> _written = [];
+
+    public event Action<FocusSample>? Observed;
+
+    public RuleSet Rules { get; set; } = RuleSet.Default;
+
+    /// <summary>Диск не принимает запись.</summary>
+    public bool IsRefused { get; set; }
+
+    public int Reads { get; private set; }
+
+    public ProtectionVerdict Verdict { get; set; } = ProtectionVerdict.Allow;
+
+    public RuleSet Get() => Rules;
+
+    public bool TrySet(RuleSet rules)
+    {
+        if (!IsRefused)
+            Rules = rules;
+        return !IsRefused;
+    }
+
+    public void Write(RuleTrigger trigger)
+    {
+        lock (_written)
+            _written.Add(trigger);
+    }
+
+    public IReadOnlyList<RuleTrigger> ReadRecent(int count)
+    {
+        lock (_written)
+        {
+            Reads++;
+            return [.. _written.AsEnumerable().Reverse().Take(count)];
+        }
+    }
+
+    public void Focus(FocusSample sample) => Observed?.Invoke(sample);
+
+    public void Start()
+    {
+    }
+
+    public ProtectionVerdict Check(ProcessKey key, ProcessAction action) => Verdict;
+}
+
 internal sealed class ManualTime : TimeProvider
 {
     private long _now;
@@ -273,6 +324,8 @@ internal sealed class FakePlatform
 
     public FakeSettings Settings { get; } = new();
 
+    public FakeRules Rules { get; } = new();
+
     public void Register(IServiceCollection services)
     {
         services.AddSingleton<IProcessMonitor>(this);
@@ -284,6 +337,10 @@ internal sealed class FakePlatform
         services.AddSingleton<ITrayIcon>(Tray);
         services.AddSingleton<IAutostart>(Autostart);
         services.AddSingleton<IAppSettings>(Settings);
+        services.AddSingleton<IRuleStore>(Rules);
+        services.AddSingleton<IRuleLog>(Rules);
+        services.AddSingleton<IFocusSource>(Rules);
+        services.AddSingleton(new CloseForecaster(Rules));
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<Func<RefusalReason, string>>(_ => reason => $"<{reason}>");
     }

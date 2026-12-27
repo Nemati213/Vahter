@@ -1,0 +1,231 @@
+using Vahter.App.Lists;
+using Vahter.App.Resources;
+using Vahter.App.Shell;
+using Vahter.App.ViewModels;
+using Vahter.Core.Memory;
+using Vahter.Core.Monitoring;
+using Vahter.Core.Programs;
+using Vahter.Core.Rules;
+using Vahter.Core.Usage;
+
+namespace Vahter.App.Tests;
+
+public sealed class RulesViewModelTests : IDisposable
+{
+    private const string Chat = @"C:\Apps\Chat\chat.exe";
+    private const string Browser = @"C:\Apps\browser.exe";
+
+    private readonly FakePlatform _platform = new();
+    private readonly ManualTime _time = new();
+    private readonly QueuedUi _ui = new();
+    private readonly Notice _notice = new();
+    private readonly RuleTrial _trial;
+    private readonly RulesViewModel _model;
+
+    public RulesViewModelTests()
+    {
+        var rules = _platform.Rules;
+        _trial = new RuleTrial(_platform, rules, _platform, rules, rules, new CloseForecaster(rules), _time);
+        _model = new RulesViewModel(rules, rules, _trial, new NoIcons(), _notice, _ui, _time);
+    }
+
+    public void Dispose()
+    {
+        _model.Dispose();
+        _trial.Dispose();
+    }
+
+    [Fact]
+    public void Ready_rule_is_on_and_its_numbers_come_from_the_rule_itself()
+    {
+        _model.SetShown(true);
+
+        Assert.True(_model.IsGrowthOn);
+        Assert.Contains("на 2 ГБ за час", RulesViewModel.GrowthAbout, StringComparison.Ordinal);
+        Assert.Contains("5 мин", RulesViewModel.GrowthAbout, StringComparison.Ordinal);
+
+        _model.IsGrowthOn = false;
+        Assert.False(_platform.Rules.Rules.IsGrowthOn);
+    }
+
+    [Fact]
+    public void Own_rule_is_added_changed_switched_off_and_removed()
+    {
+        Show((1, "chat.exe", Chat, 3000), (2, "browser.exe", Browser, 5000), (3, "node.exe", @"C:\node.exe", 9000));
+        _model.SetShown(true);
+
+        // Самые большие первыми. У node своего правила быть не может: неизвестно, что внутри
+        Assert.Equal(["browser.exe", "chat.exe"], _model.Programs.Select(choice => choice.Program.Name));
+        Assert.False(_model.AddCommand.CanExecute(null));
+
+        _model.Program = _model.Programs[1];
+        Assert.Equal(Strings.RuleAdd, _model.AddText);
+        _model.AddCommand.Execute(null);
+        var rule = Assert.Single(_platform.Rules.Rules.Limits);
+        Assert.Equal((Chat, 4L << 30, TimeSpan.FromMinutes(10), true), (rule.Program.Path, rule.Bytes, rule.HoldFor, rule.IsOn));
+        var row = Assert.Single(_model.Limits);
+        Assert.Equal("больше 4,0 ГБ дольше 10 мин", row.RuleText);
+        Assert.Null(_model.Program);
+
+        // Второе правило для той же программы это изменение первого, и начинают с его чисел
+        _model.Size = _model.Sizes[0];
+        _model.Program = _model.Programs[1];
+        Assert.Equal(Strings.RuleChange, _model.AddText);
+        Assert.Equal(4L << 30, _model.Size.Value);
+        _model.Duration = _model.Durations[0];
+        _model.AddCommand.Execute(null);
+        Assert.Equal("больше 4,0 ГБ дольше 1 мин", Assert.Single(_model.Limits).RuleText);
+        Assert.Same(row, _model.Limits[0]);
+
+        row.IsOn = false;
+        Assert.False(row.IsOn);
+        Assert.False(_platform.Rules.Rules.Limits[0].IsOn);
+
+        row.RemoveCommand.Execute(null);
+        Assert.Empty(_model.Limits);
+        Assert.Empty(_platform.Rules.Rules.Limits);
+    }
+
+    [Fact]
+    public void Choice_survives_new_frames_until_the_program_closes()
+    {
+        Show((1, "chat.exe", Chat, 3000), (2, "browser.exe", Browser, 5000));
+        _model.SetShown(true);
+        _model.Program = _model.Programs[1];
+
+        _time.Advance(5);
+        Show((1, "chat.exe", Chat, 7000), (2, "browser.exe", Browser, 5000));
+        _model.RefreshPrograms();
+        Assert.Equal(("chat.exe", "6,8 ГБ"), (_model.Program?.Program.Name, _model.Program?.SizeText));
+
+        _time.Advance(5);
+        Show((2, "browser.exe", Browser, 5000));
+        _model.RefreshPrograms();
+        Assert.Null(_model.Program);
+    }
+
+    [Fact]
+    public void Failed_save_is_told_and_the_tick_goes_back()
+    {
+        _platform.Rules.Rules = RuleSet.Default.With(Limit(Chat, 1));
+        _model.SetShown(true);
+        _platform.Rules.IsRefused = true;
+        var isRepainted = false;
+        _model.Limits[0].PropertyChanged += (_, e) => isRepainted |= e.PropertyName == nameof(LimitRow.IsOn);
+
+        _model.Limits[0].IsOn = false;
+        _model.IsGrowthOn = false;
+
+        Assert.True(_model.Limits[0].IsOn && isRepainted);
+        Assert.True(_model.IsGrowthOn);
+        Assert.Equal(Strings.RulesNotSaved, _notice.Message);
+    }
+
+    [Fact]
+    public void Trigger_appears_on_the_open_page_and_nobody_is_touched()
+    {
+        _platform.Rules.Rules = RuleSet.Default.With(Limit(Chat, 1));
+        _platform.Rules.Focus(FocusSample.Nobody);
+        Open();
+        Assert.Equal(Strings.RulesNothingYet, _model.EmptyText);
+
+        for (var second = 0; second <= 65; second += 5)
+        {
+            Show((1, "chat.exe", Chat, 3000));
+            _time.Advance(5);
+        }
+
+        _ui.RunUntil(() => _model.Triggers.Count == 1);
+        var row = _model.Triggers[0];
+        Assert.Equal(("chat.exe", "больше 1,0 ГБ дольше 1 мин", "2,9 ГБ", Chat), (row.NameText, row.RuleText, row.CommittedText, row.PathText));
+        Assert.Equal(Strings.CloseYes, row.CloseText);
+        Assert.Equal("", _model.EmptyText);
+        Assert.Empty(_platform.Calls);
+        Assert.False(_notice.IsOpen);
+    }
+
+    [Fact]
+    public void Every_forecast_has_its_own_words()
+    {
+        foreach (var close in Enum.GetValues<CloseForecast>())
+            _platform.Rules.Write(Trigger($"{close}.exe") with { Close = close, GrowthBytes = 5L << 29 });
+        Open();
+
+        Assert.Equal(Enum.GetValues<CloseForecast>().Length, _model.Triggers.Select(row => row.CloseText).Distinct().Count());
+        Assert.All(_model.Triggers, row => Assert.Equal("выросла на 2,5 ГБ за час", row.RuleText));
+        Assert.All(_model.Triggers, row => Assert.Equal(row.NameText != "WouldClose.exe", row.CloseText.StartsWith("нет", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void Newest_come_first_and_search_narrows_them()
+    {
+        _platform.Rules.Write(Trigger("chat.exe"));
+        _platform.Rules.Write(Trigger("browser.exe") with { ProgramPath = Browser });
+        Open();
+        Assert.Equal(["browser.exe", "chat.exe"], _model.Triggers.Select(row => row.NameText));
+
+        _model.Search = @"apps\bro";
+        Assert.Equal("browser.exe", Assert.Single(_model.Triggers).NameText);
+        _model.Search = "такого нет";
+        Assert.Contains("такого нет", _model.EmptyText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Closed_page_does_not_read_the_disk()
+    {
+        Open();
+        var reads = _platform.Rules.Reads;
+        _model.SetShown(false);
+        _platform.Rules.Rules = RuleSet.Default.With(Limit(Chat, 1));
+        for (var second = 0; second <= 65; second += 5)
+        {
+            Show((1, "chat.exe", Chat, 3000));
+            _time.Advance(5);
+        }
+
+        _ui.RunUntil(() => _ui.IsIdle);
+        Assert.Equal(reads, _platform.Rules.Reads);
+
+        // Открыли снова: всё на месте
+        _model.SetShown(true);
+        _ui.RunUntil(() => _model.Triggers.Count == 1);
+    }
+
+    private static LimitRule Limit(string path, int minutes) =>
+        new(ProgramIdentity.FromPath(path)!, 1L << 30, TimeSpan.FromMinutes(minutes), IsOn: true);
+
+    private static RuleTrigger Trigger(string name) => new()
+    {
+        AtUtc = DateTime.UtcNow,
+        ProgramName = name,
+        PrivateBytes = 1,
+        WorkingSetBytes = 1,
+        Close = CloseForecast.WouldClose,
+    };
+
+    private void Open()
+    {
+        _model.SetShown(true);
+        _ui.RunUntil(() => _platform.Rules.Reads > 0 && (_model.EmptyText.Length > 0 || _model.Triggers.Count > 0));
+    }
+
+    private void Show(params (int Pid, string Name, string Path, int Megabytes)[] programs)
+    {
+        foreach (var (pid, _, path, _) in programs)
+            _platform.Paths[Tree.Key(pid)] = path;
+        var tree = Tree.Of([.. programs.Select(program => (program.Pid, 0, program.Name, program.Megabytes))]);
+        _platform.Show(new MonitorFrame(
+            DateTime.UtcNow,
+            tree,
+            [.. tree.Roots.Select(root => new ProgramSummary
+            {
+                Id = root.Key.ToString(),
+                ImageName = root.Sample.ImageName,
+                Roots = [root.Key],
+                ProcessCount = 1,
+                Total = root.Subtree,
+            })],
+            new MemoryStatus(100, 5, 50, 100),
+            new MemoryPressure(PressureLevel.Low, PressureLevel.Normal, [])));
+    }
+}

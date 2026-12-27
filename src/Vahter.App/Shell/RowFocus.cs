@@ -11,15 +11,15 @@ namespace Vahter.App.Shell;
 /// </summary>
 internal sealed class RowFocus(ListView list)
 {
-    /// <summary>Для страницы, которую наполняет служба: следит за её списком сам.</summary>
+    /// <summary>Для страницы со своей моделью: следит за её списком сам.</summary>
     public static RowFocus ForPage(FrameworkElement page, ListView list)
     {
         var focus = new RowFocus(list);
         page.DataContextChanged += (_, e) =>
         {
-            if (e.OldValue is ServicePageViewModel old)
+            if (e.OldValue is IRowsPage old)
                 old.RowsChanging -= focus.Keep;
-            if (e.NewValue is ServicePageViewModel model)
+            if (e.NewValue is IRowsPage model)
                 model.RowsChanging += focus.Keep;
         };
         list.PreviewKeyDown += (_, e) =>

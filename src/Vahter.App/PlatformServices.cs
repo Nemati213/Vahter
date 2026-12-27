@@ -11,6 +11,7 @@ using Vahter.Core.Monitoring;
 using Vahter.Core.Processes;
 using Vahter.Core.Programs;
 using Vahter.Core.Protection;
+using Vahter.Core.Rules;
 using Vahter.Core.Suspension;
 using Vahter.Core.Tree;
 using Vahter.Core.Usage;
@@ -27,7 +28,7 @@ internal static class PlatformServices
     public static void Register(IServiceCollection services) => Register(services, Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vahter"));
 
-    /// <param name="dataFolder">Где лежат журнал, список замороженных и настройки.</param>
+    /// <param name="dataFolder">Где лежат журнал, список замороженных, правила и настройки.</param>
     public static void Register(IServiceCollection services, string dataFolder)
     {
         services.AddSingleton(TimeProvider.System);
@@ -49,6 +50,13 @@ internal static class PlatformServices
         services.AddSingleton<IActionJournal>(provider => new JsonLinesActionJournal(
             GetDataFile(dataFolder, "journal.jsonl"), provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton<ISuspendedProcessStore>(_ => new JsonSuspendedProcessStore(GetDataFile(dataFolder, "suspended.json")));
+
+        services.AddSingleton<IRuleStore>(_ => new JsonRuleStore(GetDataFile(dataFolder, "rules.json")));
+        services.AddSingleton<IRuleLog>(_ => new JsonLinesRuleLog(GetDataFile(dataFolder, "rules-log.jsonl")));
+
+        // Своя политика, строже обычной: не узнали хозяина процесса, значит правило его не трогает
+        services.AddSingleton(provider => new CloseForecaster(new ProtectionPolicy(
+            provider.GetRequiredService<IProcessInspector>(), ProtectionContexts.Create() with { MustKnowOwner = true })));
 
         // Источник снимков не потокобезопасен, поэтому у монитора и у контроллера он свой
         services.AddSingleton<IProcessMonitor>(provider => new ProcessMonitor(

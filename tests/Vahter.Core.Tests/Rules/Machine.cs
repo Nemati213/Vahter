@@ -1,0 +1,166 @@
+using Vahter.Core.Memory;
+using Vahter.Core.Monitoring;
+using Vahter.Core.Processes;
+using Vahter.Core.Programs;
+using Vahter.Core.Protection;
+using Vahter.Core.Rules;
+using Vahter.Core.Tree;
+using Vahter.Core.Usage;
+
+namespace Vahter.Core.Tests.Rules;
+
+/// <summary>Часы, которые идут, только когда их двигает тест. Стенные и монотонные идут вместе.</summary>
+internal sealed class RuleTime : TimeProvider
+{
+    private static readonly DateTime Start = new(2026, 12, 27, 10, 0, 0, DateTimeKind.Utc);
+
+    private long _now;
+
+    public DateTime Now => Start.AddTicks(_now);
+
+    public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+    public override long GetTimestamp() => _now;
+
+    public override DateTimeOffset GetUtcNow() => Now;
+
+    public void Advance(TimeSpan time) => _now += time.Ticks;
+}
+
+/// <summary>Компьютер, где тест сам решает, кто сколько занял. Кадры идут по-настоящему: дерево, программы, правила.</summary>
+internal sealed class Machine : IProcessMonitor, IFocusSource, IProcessDescriber, IProtectionPolicy, IRuleStore, IRuleLog
+{
+    public const string Editor = @"C:\Apps\Editor\editor.exe";
+
+    private readonly List<ProcessSample> _processes = [];
+    private readonly Dictionary<ProcessKey, string> _paths = [];
+
+    public event Action<MonitorFrame>? FrameReady;
+
+    public event Action<Exception>? CaptureFailed
+    {
+        add { }
+        remove { }
+    }
+
+    public event Action<FocusSample>? Observed;
+
+    public RuleTime Time { get; } = new();
+
+    public MonitorFrame? LastFrame { get; private set; }
+
+    public RuleSet Rules { get; set; } = RuleSet.Default;
+
+    public List<RuleTrigger> Log { get; } = [];
+
+    public PressureLevel Pressure { get; set; }
+
+    /// <summary>О ком политика отвечает не «можно».</summary>
+    public Dictionary<ProcessKey, ProtectionVerdict> Verdicts { get; } = [];
+
+    public List<ProcessAction> Asked { get; } = [];
+
+    /// <param name="age">Сколько процесс уже работает.</param>
+    public ProcessKey Run(int pid, string path, double gigabytes, TimeSpan age, int parent = 0)
+    {
+        var key = new ProcessKey(pid, (Time.Now - age).ToFileTimeUtc());
+        _paths[key] = path;
+        _processes.Add(new ProcessSample
+        {
+            Key = key,
+            ParentPid = parent,
+            ImageName = path[(path.LastIndexOf('\\') + 1)..],
+            PrivateBytes = Gigabytes(gigabytes),
+            WorkingSetBytes = Gigabytes(gigabytes) / 2,
+        });
+        return key;
+    }
+
+    public void Resize(ProcessKey key, double gigabytes)
+    {
+        var i = _processes.FindIndex(x => x.Key == key);
+        _processes[i] = _processes[i] with { PrivateBytes = Gigabytes(gigabytes), WorkingSetBytes = Gigabytes(gigabytes) / 2 };
+    }
+
+    public void Close(ProcessKey key) => _processes.RemoveAll(x => x.Key == key);
+
+    public void Focus(FocusSample sample) => Observed?.Invoke(sample);
+
+    /// <summary>Идёт столько времени, кадр раз в пять секунд.</summary>
+    public void Wait(TimeSpan time)
+    {
+        for (var passed = TimeSpan.Zero; passed < time; passed += TimeSpan.FromSeconds(5))
+        {
+            Time.Advance(TimeSpan.FromSeconds(5));
+            Show();
+        }
+    }
+
+    public void Show()
+    {
+        LastFrame = Frame();
+        FrameReady?.Invoke(LastFrame);
+    }
+
+    public MonitorFrame Frame()
+    {
+        var tree = new ProcessTreeBuilder(Time, 1).Build(null, new ProcessSnapshot(Time.Now, Time.GetTimestamp(), [.. _processes]));
+        return new MonitorFrame(
+            Time.Now,
+            tree,
+            new ProgramAggregator(PathOf).Aggregate(tree),
+            new MemoryStatus(100, 50, 50, 100),
+            new MemoryPressure(Pressure, PressureLevel.Normal, []));
+    }
+
+    public IReadOnlyList<WatchedProgram> Programs() => WatchedProgram.From(Frame().Programs, PathOf);
+
+    public string? PathOf(ProcessKey key) => _paths.GetValueOrDefault(key);
+
+    public static long Gigabytes(double count) => (long)(count * (1L << 30));
+
+    public static LimitRule Limit(string path, double gigabytes, double minutes, bool isOn = true) =>
+        new(ProgramIdentity.FromPath(path)!, Gigabytes(gigabytes), TimeSpan.FromMinutes(minutes), isOn);
+
+    public ProcessDescription Describe(ProcessKey key) => new() { ImagePath = PathOf(key) };
+
+    public void Forget(IReadOnlyCollection<ProcessKey> exited)
+    {
+    }
+
+    public ProtectionVerdict Check(ProcessKey key, ProcessAction action)
+    {
+        Asked.Add(action);
+        return Verdicts.GetValueOrDefault(key, ProtectionVerdict.Allow);
+    }
+
+    RuleSet IRuleStore.Get() => Rules;
+
+    public bool TrySet(RuleSet rules)
+    {
+        Rules = rules;
+        return true;
+    }
+
+    public void Write(RuleTrigger trigger) => Log.Add(trigger);
+
+    public IReadOnlyList<RuleTrigger> ReadRecent(int count) => [.. Log.AsEnumerable().Reverse().Take(count)];
+
+    public void Start()
+    {
+    }
+
+    public void Start(TimeSpan interval)
+    {
+    }
+
+    public void SetInterval(TimeSpan interval)
+    {
+    }
+
+    public void RequestRefresh()
+    {
+    }
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+}
