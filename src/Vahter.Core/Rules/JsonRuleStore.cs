@@ -47,7 +47,9 @@ public sealed class JsonRuleStore : IRuleStore
                 {
                     Limits = [.. rules.Limits
                         .Where(rule => rule is { Program: not null, Bytes: > 0 } && rule.HoldFor > TimeSpan.Zero)
-                        .DistinctBy(rule => rule.Program.Key)],
+                        .DistinctBy(rule => rule.Program.Key)
+                        .Select(rule => rule with { Reaction = Known(rule.Reaction) })],
+                    OnGrowth = Known(rules.OnGrowth),
                 }
                 : null;
         }
@@ -56,6 +58,9 @@ public sealed class JsonRuleStore : IRuleStore
             return null;
         }
     }
+
+    /// <summary>Непонятное разрешение это не разрешение.</summary>
+    private static RuleReaction Known(RuleReaction reaction) => Enum.IsDefined(reaction) ? reaction : RuleReaction.Record;
 
     private static bool IsDiskError(Exception e) => e is IOException or UnauthorizedAccessException;
 

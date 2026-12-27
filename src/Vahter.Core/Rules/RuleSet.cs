@@ -2,15 +2,25 @@ using Vahter.Core.History;
 
 namespace Vahter.Core.Rules;
 
+/// <summary>Что делать, когда правило сработало. Записывает оно всегда.</summary>
+public enum RuleReaction
+{
+    /// <summary>Только записать. Так начинает каждое правило.</summary>
+    Record,
+
+    Warn,
+
+    /// <summary>Предупредить и через минуту закрыть, если можно и если человек не отменил.</summary>
+    Close,
+}
+
 /// <summary>Правила, которые включил человек. Не меняется: любая правка даёт новый набор.</summary>
 /// <param name="IsGrowthOn">Включено ли готовое правило <see cref="GrowthRule"/>.</param>
 /// <param name="Limits">Свои правила, не больше одного на программу.</param>
-public sealed record RuleSet(bool IsGrowthOn, IReadOnlyList<LimitRule> Limits)
+/// <param name="OnGrowth">Что делать по готовому правилу.</param>
+public sealed record RuleSet(bool IsGrowthOn, IReadOnlyList<LimitRule> Limits, RuleReaction OnGrowth = RuleReaction.Record)
 {
-    /// <summary>
-    /// Готовое правило включено сразу: пока все правила пробные, оно только записывает.
-    /// Прежде чем правила начнут действовать, это решение надо принять заново.
-    /// </summary>
+    /// <summary>Готовое правило включено сразу, но только записывает: предупреждать и закрывать разрешает человек.</summary>
     public static readonly RuleSet Default = new(IsGrowthOn: true, []);
 
     /// <summary>Добавляет правило или заменяет прежнее для той же программы, не меняя его места.</summary>
@@ -31,7 +41,9 @@ public sealed record RuleSet(bool IsGrowthOn, IReadOnlyList<LimitRule> Limits)
 /// <param name="Bytes">Предел выделенной памяти: в оперативке бывает в десять раз меньше, остальное Windows убрала на диск.</param>
 /// <param name="HoldFor">Сколько она должна продержаться выше предела.</param>
 /// <param name="IsOn">Выключенное правило остаётся в списке.</param>
-public sealed record LimitRule(UsageProgram Program, long Bytes, TimeSpan HoldFor, bool IsOn);
+/// <param name="Reaction">Что делать, когда сработало.</param>
+public sealed record LimitRule(
+    UsageProgram Program, long Bytes, TimeSpan HoldFor, bool IsOn, RuleReaction Reaction = RuleReaction.Record);
 
 /// <summary>
 /// Готовое правило «Программа разрослась». Смотрит на рост, а не на размер: большая, но ровная программа не мешает.

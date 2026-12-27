@@ -29,6 +29,7 @@ GetCurrentThread
 GetCurrentThreadId
 GetExitCodeProcess
 GetForegroundWindow
+GetLastInputInfo
 GetLongPathName
 GetMessage
 GetModuleHandle
@@ -85,6 +86,7 @@ SetProcessAffinityMask
 SetTimer
 SetWinEventHook
 Shell_NotifyIcon
+SHQueryUserNotificationState
 TOKEN_USER
 TrackPopupMenuEx
 TRACK_POPUP_MENU_FLAGS

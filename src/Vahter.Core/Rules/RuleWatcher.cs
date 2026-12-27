@@ -5,10 +5,10 @@ using Vahter.Core.Usage;
 namespace Vahter.Core.Rules;
 
 /// <summary>
-/// Пробный режим: смотрит на те же кадры, что и окно, и записывает, что сработало бы. Действий здесь нет намеренно,
-/// и контроллер процессов сюда не передаётся.
+/// Проверяет правила на тех же кадрах, что и окно, и записывает, что сработало. Сам никого не трогает: о предупреждении
+/// сообщает событием, а о закрытии просит <see cref="RuleCloser"/>.
 /// </summary>
-public sealed class RuleTrial : IDisposable
+public sealed class RuleWatcher : IDisposable
 {
     // Окно на экране: кадр раз в секунду, у часов: раз в пять. Правилам хватает второго, но таймер бывает чуть раньше срока
     private static readonly TimeSpan MinStep = TimeSpan.FromSeconds(4.5);
@@ -19,6 +19,7 @@ public sealed class RuleTrial : IDisposable
     private readonly IRuleStore _rules;
     private readonly IRuleLog _log;
     private readonly CloseForecaster _forecaster;
+    private readonly RuleCloser _closer;
     private readonly TimeProvider _time;
     private readonly MemoryRuleEngine _engine;
 
@@ -30,13 +31,14 @@ public sealed class RuleTrial : IDisposable
     private long? _checkedAt;
 
     /// <remarks>За активным окном начинает следить приложение. Пока не начало, оно неизвестно.</remarks>
-    public RuleTrial(
+    public RuleWatcher(
         IProcessMonitor monitor,
         IFocusSource focus,
         IProcessDescriber describer,
         IRuleStore rules,
         IRuleLog log,
         CloseForecaster forecaster,
+        RuleCloser closer,
         TimeProvider time)
     {
         ArgumentNullException.ThrowIfNull(monitor);
@@ -48,14 +50,15 @@ public sealed class RuleTrial : IDisposable
         _rules = rules;
         _log = log;
         _forecaster = forecaster;
+        _closer = closer;
         _time = time;
         _engine = new MemoryRuleEngine(time);
         _focus.Observed += OnFocus;
         _monitor.FrameReady += OnFrame;
     }
 
-    /// <summary>В записях появилось новое. Приходит из фонового потока.</summary>
-    public event Action? Triggered;
+    /// <summary>Правило сработало, запись об этом уже сделана. Приходит из фонового потока.</summary>
+    public event Action<RuleTrigger>? Triggered;
 
     /// <summary>Программы из последнего кадра: из них выбирают, для кого правило.</summary>
     public IReadOnlyList<WatchedProgram> Programs => _programs;
@@ -65,6 +68,19 @@ public sealed class RuleTrial : IDisposable
         _monitor.FrameReady -= OnFrame;
         _focus.Observed -= OnFocus;
     }
+
+    internal static RuleTrigger Describe(RuleMatch match, DateTime atUtc, CloseForecast close) => new()
+    {
+        AtUtc = atUtc,
+        ProgramName = match.Program.Name,
+        ProgramPath = match.Program.Path,
+        LimitBytes = match.Limit?.Bytes,
+        HeldFor = match.Limit?.HoldFor ?? GrowthRule.HoldFor,
+        GrowthBytes = match.GrowthBytes,
+        PrivateBytes = match.Program.PrivateBytes,
+        WorkingSetBytes = match.Program.WorkingSetBytes,
+        Close = close,
+    };
 
     private void OnFocus(FocusSample sample) => _lastFocus = sample;
 
@@ -77,23 +93,18 @@ public sealed class RuleTrial : IDisposable
         var programs = WatchedProgram.From(frame.Programs, key => _describer.Describe(key).ImagePath);
         _programs = programs;
 
-        var matches = _engine.Evaluate(programs, _rules.Get(), frame.CapturedAtUtc);
-        foreach (var match in matches)
-            _log.Write(Describe(match, frame));
-        if (matches.Count > 0)
-            Triggered?.Invoke();
-    }
+        var rules = _rules.Get();
+        var focus = (FocusSample)_lastFocus;
+        foreach (var match in _engine.Evaluate(programs, rules, frame.CapturedAtUtc))
+        {
+            var reaction = match.Limit?.Reaction ?? rules.OnGrowth;
+            var trigger = Describe(match, frame.CapturedAtUtc, _forecaster.Forecast(match.Program, frame, focus)) with { Reaction = reaction };
+            _log.Write(trigger);
+            if (reaction == RuleReaction.Close)
+                _closer.Ask(match);
+            Triggered?.Invoke(trigger);
+        }
 
-    private RuleTrigger Describe(RuleMatch match, MonitorFrame frame) => new()
-    {
-        AtUtc = frame.CapturedAtUtc,
-        ProgramName = match.Program.Name,
-        ProgramPath = match.Program.Path,
-        LimitBytes = match.Limit?.Bytes,
-        HeldFor = match.Limit?.HoldFor ?? GrowthRule.HoldFor,
-        GrowthBytes = match.GrowthBytes,
-        PrivateBytes = match.Program.PrivateBytes,
-        WorkingSetBytes = match.Program.WorkingSetBytes,
-        Close = _forecaster.Forecast(match.Program, frame, (FocusSample)_lastFocus),
-    };
+        _closer.Check(programs, rules, frame, focus);
+    }
 }

@@ -9,7 +9,7 @@ public interface IRuleStore
     bool TrySet(RuleSet rules);
 }
 
-/// <summary>Что сработало в пробном режиме. Можно вызывать из любого потока.</summary>
+/// <summary>Что сработало и чем кончилось. Можно вызывать из любого потока.</summary>
 public interface IRuleLog
 {
     /// <summary>Не бросает исключений.</summary>

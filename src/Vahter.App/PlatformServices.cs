@@ -1,6 +1,7 @@
 using System.IO;
 using Microsoft.Extensions.DependencyInjection;
 using Vahter.App.Focus;
+using Vahter.App.Lists;
 using Vahter.App.Shell;
 using Vahter.Core.Actions;
 using Vahter.Core.Desktop;
@@ -54,9 +55,24 @@ internal static class PlatformServices
         services.AddSingleton<IRuleStore>(_ => new JsonRuleStore(GetDataFile(dataFolder, "rules.json")));
         services.AddSingleton<IRuleLog>(_ => new JsonLinesRuleLog(GetDataFile(dataFolder, "rules-log.jsonl")));
 
-        // Своя политика, строже обычной: не узнали хозяина процесса, значит правило его не трогает
-        services.AddSingleton(provider => new CloseForecaster(new ProtectionPolicy(
-            provider.GetRequiredService<IProcessInspector>(), ProtectionContexts.Create() with { MustKnowOwner = true })));
+        services.AddSingleton<IScreenAttention>(_ => new ScreenAttention());
+        services.AddSingleton(provider => new CloseForecaster(CreateRulePolicy(provider), provider.GetRequiredService<IScreenAttention>()));
+
+        // Свой контроллер: политика строже, а службы за ним нет
+        services.AddSingleton(provider =>
+        {
+            var time = provider.GetRequiredService<TimeProvider>();
+            var controller = new ProcessController(
+                CreateRulePolicy(provider),
+                provider.GetRequiredService<IProcessAccess>(),
+                new NtProcessSnapshotSource(time),
+                provider.GetRequiredService<IProcessInspector>(),
+                provider.GetRequiredService<IActionJournal>(),
+                provider.GetRequiredService<ISuspendedProcessStore>(),
+                time);
+            return new RuleCloser(
+                controller, provider.GetRequiredService<CloseForecaster>(), provider.GetRequiredService<IRuleLog>(), RuleTexts.NameOf, time);
+        });
 
         // Источник снимков не потокобезопасен, поэтому у монитора и у контроллера он свой
         services.AddSingleton<IProcessMonitor>(provider => new ProcessMonitor(
@@ -96,6 +112,10 @@ internal static class PlatformServices
 
         services.AddSingleton<Func<RefusalReason, string>>(_ => RefusalText.For);
     }
+
+    /// <summary>Политика для правил, строже обычной: не узнали хозяина процесса, значит правило его не трогает.</summary>
+    private static ProtectionPolicy CreateRulePolicy(IServiceProvider provider) => new(
+        provider.GetRequiredService<IProcessInspector>(), ProtectionContexts.Create() with { MustKnowOwner = true });
 
     private static string GetDataFile(string folder, string name)
     {

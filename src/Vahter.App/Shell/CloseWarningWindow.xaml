@@ -1,0 +1,34 @@
+<Window x:Class="Vahter.App.Shell.CloseWarningWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:res="clr-namespace:Vahter.App.Resources"
+        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+        Title="{x:Static res:Strings.AppName}"
+        Width="400"
+        Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+        FontFamily="Segoe UI Variable Text, Segoe UI"
+        Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+        ResizeMode="NoResize"
+        ShowActivated="False"
+        ShowInTaskbar="False"
+        SizeToContent="Height"
+        Topmost="True"
+        WindowStyle="None">
+    <Border Padding="16" BorderBrush="{DynamicResource SystemFillColorCautionBrush}" BorderThickness="1">
+        <StackPanel>
+            <DockPanel>
+                <TextBlock x:Name="LeftText" Margin="12,0,0,0" VerticalAlignment="Center" DockPanel.Dock="Right" Style="{StaticResource Secondary}" />
+                <TextBlock x:Name="TitleText" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+            <TextBlock x:Name="PathText" Margin="0,4,0,0" Style="{StaticResource Secondary}" TextWrapping="Wrap" />
+            <TextBlock x:Name="MessageText" Margin="0,8,0,0" TextWrapping="Wrap" />
+            <TextBlock x:Name="OthersText" Margin="0,8,0,0" TextWrapping="Wrap" />
+            <ui:Button x:Name="CancelButton"
+                       Margin="0,16,0,0"
+                       HorizontalAlignment="Right"
+                       Appearance="Primary"
+                       Content="{x:Static res:Strings.WarningCancel}"
+                       IsCancel="True" />
+        </StackPanel>
+    </Border>
+</Window>

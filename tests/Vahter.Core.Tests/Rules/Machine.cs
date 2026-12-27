@@ -1,3 +1,5 @@
+using Vahter.Core.Actions;
+using Vahter.Core.Desktop;
 using Vahter.Core.Memory;
 using Vahter.Core.Monitoring;
 using Vahter.Core.Processes;
@@ -28,7 +30,8 @@ internal sealed class RuleTime : TimeProvider
 }
 
 /// <summary>Компьютер, где тест сам решает, кто сколько занял. Кадры идут по-настоящему: дерево, программы, правила.</summary>
-internal sealed class Machine : IProcessMonitor, IFocusSource, IProcessDescriber, IProtectionPolicy, IRuleStore, IRuleLog
+internal sealed class Machine
+    : IProcessMonitor, IFocusSource, IProcessDescriber, IProtectionPolicy, IRuleStore, IRuleLog, IScreenAttention, IProcessController
 {
     public const string Editor = @"C:\Apps\Editor\editor.exe";
 
@@ -52,6 +55,15 @@ internal sealed class Machine : IProcessMonitor, IFocusSource, IProcessDescriber
     public RuleSet Rules { get; set; } = RuleSet.Default;
 
     public List<RuleTrigger> Log { get; } = [];
+
+    /// <summary>Видит ли человек экран.</summary>
+    public bool IsWatched { get; set; } = true;
+
+    /// <summary>Кого просили закрыть и по чьей команде.</summary>
+    public List<(ProcessKey Root, ActionInitiator By, bool Confirmed)> Killed { get; } = [];
+
+    /// <summary>Чем ответит закрытие. По умолчанию закрывает на самом деле.</summary>
+    public Func<ProcessKey, TreeResult>? OnKill { get; set; }
 
     public PressureLevel Pressure { get; set; }
 
@@ -119,8 +131,8 @@ internal sealed class Machine : IProcessMonitor, IFocusSource, IProcessDescriber
 
     public static long Gigabytes(double count) => (long)(count * (1L << 30));
 
-    public static LimitRule Limit(string path, double gigabytes, double minutes, bool isOn = true) =>
-        new(ProgramIdentity.FromPath(path)!, Gigabytes(gigabytes), TimeSpan.FromMinutes(minutes), isOn);
+    public static LimitRule Limit(string path, double gigabytes, double minutes, bool isOn = true, RuleReaction reaction = RuleReaction.Record) =>
+        new(ProgramIdentity.FromPath(path)!, Gigabytes(gigabytes), TimeSpan.FromMinutes(minutes), isOn, reaction);
 
     public ProcessDescription Describe(ProcessKey key) => new() { ImagePath = PathOf(key) };
 
@@ -142,7 +154,36 @@ internal sealed class Machine : IProcessMonitor, IFocusSource, IProcessDescriber
         return true;
     }
 
-    public void Write(RuleTrigger trigger) => Log.Add(trigger);
+    public bool CanSeeWarning() => IsWatched;
+
+    public TreeResult KillTree(ProcessKey root, ActionInitiator by, bool confirmed = false)
+    {
+        Killed.Add((root, by, confirmed));
+        if (OnKill is { } answer)
+            return answer(root);
+
+        Close(root);
+        return new TreeResult(ActionResult.Done, []);
+    }
+
+    public ActionResult Kill(ProcessKey key, ActionInitiator by, bool confirmed = false) => throw new NotSupportedException();
+
+    public TreePlan PlanKillTree(ProcessKey root) => throw new NotSupportedException();
+
+    public ActionResult Suspend(ProcessKey key, ActionInitiator by, bool confirmed = false) => throw new NotSupportedException();
+
+    public ActionResult Resume(ProcessKey key, ActionInitiator by) => throw new NotSupportedException();
+
+    public ActionResult SetPriority(ProcessKey key, ProcessPriority priority, ActionInitiator by, bool confirmed = false) =>
+        throw new NotSupportedException();
+
+    public ActionResult SetAffinity(ProcessKey key, ulong mask, ActionInitiator by, bool confirmed = false) => throw new NotSupportedException();
+
+    public void Write(RuleTrigger trigger)
+    {
+        lock (Log)
+            Log.Add(trigger);
+    }
 
     public IReadOnlyList<RuleTrigger> ReadRecent(int count) => [.. Log.AsEnumerable().Reverse().Take(count)];
 

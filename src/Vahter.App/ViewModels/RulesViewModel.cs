@@ -9,7 +9,7 @@ using Wpf.Ui.Controls;
 
 namespace Vahter.App.ViewModels;
 
-/// <summary>Правила про память и то, что они сделали бы. Пока все правила пробные: ничего, кроме записи, не происходит.</summary>
+/// <summary>Правила про память и то, что они сделали. Предупреждать и закрывать разрешает человек, каждому правилу отдельно.</summary>
 public sealed partial class RulesViewModel : ObservableObject, IRowsPage, IDisposable
 {
     private const int MaxTriggers = 200;
@@ -17,7 +17,9 @@ public sealed partial class RulesViewModel : ObservableObject, IRowsPage, IDispo
 
     private readonly IRuleStore _store;
     private readonly IRuleLog _log;
-    private readonly RuleTrial _trial;
+    private readonly RuleWatcher _watcher;
+    private readonly RuleCloser _closer;
+    private readonly IDialogs _dialogs;
     private readonly Notice _notice;
     private readonly IUiThread _ui;
     private readonly TimeProvider _time;
@@ -31,19 +33,30 @@ public sealed partial class RulesViewModel : ObservableObject, IRowsPage, IDispo
     private int _asked;
 
     public RulesViewModel(
-        IRuleStore store, IRuleLog log, RuleTrial trial, IIconLoader icons, Notice notice, IUiThread ui, TimeProvider time)
+        IRuleStore store,
+        IRuleLog log,
+        RuleWatcher watcher,
+        RuleCloser closer,
+        IIconLoader icons,
+        IDialogs dialogs,
+        Notice notice,
+        IUiThread ui,
+        TimeProvider time)
     {
         _store = store;
         _log = log;
-        _trial = trial;
+        _watcher = watcher;
+        _closer = closer;
+        _dialogs = dialogs;
         _notice = notice;
         _ui = ui;
         _time = time;
-        _limits = new(rule => rule.Program.Key, key => new LimitRow(key, Turn, Remove, icons));
+        _limits = new(rule => rule.Program.Key, key => new LimitRow(key, Turn, React, Remove, icons));
         _triggers = new(data => data.Trigger, key => new TriggerRow(key, icons));
         Size = Sizes.Single(size => size.Value == 4 * Gigabyte);
         Duration = Durations.Single(duration => duration.Value == TimeSpan.FromMinutes(10));
-        _trial.Triggered += OnTriggered;
+        _watcher.Triggered += OnRecorded;
+        _closer.Finished += OnRecorded;
     }
 
     public event Action<bool>? RowsChanging;
@@ -53,6 +66,13 @@ public sealed partial class RulesViewModel : ObservableObject, IRowsPage, IDispo
         GrowthRule.Bytes / Gigabyte,
         Format.Minutes(GrowthRule.HoldFor),
         Format.Minutes(GrowthRule.SettleTime));
+
+    public static IReadOnlyList<ValueChoice<RuleReaction>> Reactions { get; } =
+    [
+        new(RuleReaction.Record, Strings.ReactionRecord),
+        new(RuleReaction.Warn, Strings.ReactionWarn),
+        new(RuleReaction.Close, Strings.ReactionClose),
+    ];
 
     public IReadOnlyList<ValueChoice<long>> Sizes { get; } =
         [.. new[] { 1, 1.5, 2, 3, 4, 6, 8, 12 }.Select(count => (long)(count * Gigabyte)).Select(bytes => new ValueChoice<long>(bytes, Format.Bytes(bytes)))];
@@ -67,6 +87,10 @@ public sealed partial class RulesViewModel : ObservableObject, IRowsPage, IDispo
     /// <summary>Готовое правило «Программа разрослась».</summary>
     [ObservableProperty]
     public partial bool IsGrowthOn { get; set; }
+
+    /// <summary>Что делать по готовому правилу.</summary>
+    [ObservableProperty]
+    public partial RuleReaction GrowthReaction { get; set; }
 
     /// <summary>Из чего выбирать: программы, которые работают сейчас, самые большие первыми.</summary>
     [ObservableProperty]
@@ -115,7 +139,7 @@ public sealed partial class RulesViewModel : ObservableObject, IRowsPage, IDispo
         var chosen = Program?.Program.Key;
         Programs =
         [
-            .. _trial.Programs
+            .. _watcher.Programs
                 .Where(program => program.Identity is not null)
                 .OrderByDescending(program => program.PrivateBytes)
                 .Select(program => new ProgramChoice(program.Identity!, Format.Bytes(program.PrivateBytes), program.Identity!.Path)),
@@ -123,14 +147,20 @@ public sealed partial class RulesViewModel : ObservableObject, IRowsPage, IDispo
         Program = Programs.FirstOrDefault(choice => choice.Program.Key == chosen);
     }
 
-    public void Dispose() => _trial.Triggered -= OnTriggered;
+    public void Dispose()
+    {
+        _watcher.Triggered -= OnRecorded;
+        _closer.Finished -= OnRecorded;
+    }
 
     [RelayCommand(CanExecute = nameof(CanAdd))]
     private void Add()
     {
         if (this is { Program: { } program, Size: { } size, Duration: { } duration })
         {
-            Save(_store.Get().With(new LimitRule(program.Program, size.Value, duration.Value, IsOn: true)));
+            // Человек правит числа, а что делать, он уже решил
+            var reaction = FindRule(program)?.Reaction ?? RuleReaction.Record;
+            Save(_store.Get().With(new LimitRule(program.Program, size.Value, duration.Value, IsOn: true, reaction)));
             Program = null;
         }
     }
@@ -142,6 +172,44 @@ public sealed partial class RulesViewModel : ObservableObject, IRowsPage, IDispo
         var rules = _store.Get();
         if (rules.Limits.FirstOrDefault(rule => rule.Program.Key == key) is { } rule)
             Save(rules.With(rule with { IsOn = isOn }));
+    }
+
+    private async void React(string key, RuleReaction reaction)
+    {
+        if (_store.Get().Limits.FirstOrDefault(rule => rule.Program.Key == key) is not { } asked)
+            return;
+
+        var question = new Question(
+            Format.Text(Strings.AllowCloseTitle, asked.Program.Name),
+            Format.Text(Strings.AllowCloseMessage, Format.Minutes(RuleCloser.Notice)),
+            Strings.AllowClose,
+            IsDangerous: true,
+            new PathLine(asked.Program.Path));
+        if (reaction == RuleReaction.Close && !await _dialogs.ConfirmAsync(question))
+        {
+            ShowRules();
+            return;
+        }
+
+        // Пока человек думал, правило могли поменять. Разрешение он давал тому, которое видел
+        var rules = _store.Get();
+        if (rules.Limits.Contains(asked))
+            Save(rules.With(asked with { Reaction = reaction }));
+        else
+            ShowRules();
+    }
+
+    private async void ReactToGrowth(RuleReaction reaction)
+    {
+        var question = new Question(
+            Strings.AllowCloseAnyTitle,
+            Format.Text(Strings.AllowCloseAnyMessage, Format.Minutes(RuleCloser.Notice)),
+            Strings.AllowClose,
+            IsDangerous: true);
+        if (reaction == RuleReaction.Close && !await _dialogs.ConfirmAsync(question))
+            ShowRules();
+        else
+            Save(_store.Get() with { OnGrowth = reaction });
     }
 
     private void Remove(string key) => Save(_store.Get().Without(key));
@@ -160,6 +228,7 @@ public sealed partial class RulesViewModel : ObservableObject, IRowsPage, IDispo
         var rules = _store.Get();
         _isReading = true;
         IsGrowthOn = rules.IsGrowthOn;
+        GrowthReaction = rules.OnGrowth;
         _isReading = false;
         _limits.Apply(rules.Limits);
         AddText = FindRule(Program) is null ? Strings.RuleAdd : Strings.RuleChange;
@@ -168,7 +237,7 @@ public sealed partial class RulesViewModel : ObservableObject, IRowsPage, IDispo
     private LimitRule? FindRule(ProgramChoice? choice) =>
         choice is null ? null : _store.Get().Limits.FirstOrDefault(rule => rule.Program.Key == choice.Program.Key);
 
-    private void OnTriggered() => _ui.Post(() =>
+    private void OnRecorded(RuleTrigger trigger) => _ui.Post(() =>
     {
         if (_isShown)
             _ = ReadTriggersAsync();
@@ -211,6 +280,12 @@ public sealed partial class RulesViewModel : ObservableObject, IRowsPage, IDispo
     {
         if (!_isReading)
             Save(_store.Get() with { IsGrowthOn = value });
+    }
+
+    partial void OnGrowthReactionChanged(RuleReaction value)
+    {
+        if (!_isReading)
+            ReactToGrowth(value);
     }
 
     partial void OnProgramChanged(ProgramChoice? value)

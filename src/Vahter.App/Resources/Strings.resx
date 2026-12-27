@@ -690,11 +690,11 @@
   <data name="PageRules" xml:space="preserve">
     <value>Правила</value>
   </data>
-  <data name="RulesTrial" xml:space="preserve">
-    <value>Пробный режим: Vahter только записывает, что сработало бы. Он никого не закрывает и ни о чём не предупреждает.</value>
+  <data name="RulesAbout" xml:space="preserve">
+    <value>Новое правило только записывает, что случилось. Предупреждать и закрывать оно начнёт, если вы ему это разрешите.</value>
   </data>
   <data name="RulesWhenOpen" xml:space="preserve">
-    <value>Правила проверяются, пока Vahter открыт или стоит у часов.</value>
+    <value>Правила проверяются, пока Vahter открыт или стоит у часов. Закрывает он, только когда памяти не хватает, вы не работаете в программе и видите предупреждение.</value>
   </data>
   <data name="RuleGrowth" xml:space="preserve">
     <value>Программа разрослась</value>
@@ -733,7 +733,7 @@
     <value>Не удалось записать правила на диск. Действуют прежние</value>
   </data>
   <data name="RulesTriggered" xml:space="preserve">
-    <value>Что сработало бы</value>
+    <value>Что сработало</value>
   </data>
   <data name="RulesNothingYet" xml:space="preserve">
     <value>Пока ничего. Когда правило сработает, здесь появится строка</value>
@@ -745,13 +745,13 @@
     <value>Что случилось</value>
   </data>
   <data name="ColumnWouldClose" xml:space="preserve">
-    <value>Закрыл бы?</value>
+    <value>Можно ли закрыть</value>
   </data>
   <data name="TipWouldFree" xml:space="preserve">
     <value>Сколько было в оперативке. Больше этого закрытие не освободило бы, обычно выходит меньше: общее у нескольких процессов посчитано несколько раз</value>
   </data>
   <data name="TipWouldClose" xml:space="preserve">
-    <value>Закрыл бы Vahter программу, если бы правила уже действовали. Закрывать стоит, только когда памяти не хватает и вы в программе не работаете</value>
+    <value>Можно ли было закрыть программу в ту минуту. Нельзя, если памяти хватает, если вы в программе работаете или если предупреждение никто бы не увидел</value>
   </data>
   <data name="CloseYes" xml:space="preserve">
     <value>да</value>
@@ -770,5 +770,107 @@
   </data>
   <data name="CloseProtected" xml:space="preserve">
     <value>нет, сам Vahter её не закрывает</value>
+  </data>
+  <data name="RuleName" xml:space="preserve">
+    <value>{0}: {1}</value>
+  </data>
+  <data name="RuleReactionOf" xml:space="preserve">
+    <value>Что делать, когда сработает правило для {0}</value>
+  </data>
+  <data name="RuleReactionOfGrowth" xml:space="preserve">
+    <value>Что делать, когда программа разрослась</value>
+  </data>
+  <data name="ReactionRecord" xml:space="preserve">
+    <value>только записывать</value>
+  </data>
+  <data name="ReactionWarn" xml:space="preserve">
+    <value>предупреждать</value>
+  </data>
+  <data name="ReactionClose" xml:space="preserve">
+    <value>закрывать</value>
+  </data>
+  <data name="AllowClose" xml:space="preserve">
+    <value>Разрешить</value>
+  </data>
+  <data name="AllowCloseTitle" xml:space="preserve">
+    <value>Разрешить правилу закрывать {0}?</value>
+  </data>
+  <data name="AllowCloseMessage" xml:space="preserve">
+    <value>Когда правило сработает и памяти не хватит, Vahter закроет программу и всё, что она запустила. Несохранённое в ней пропадёт. За {0} до этого появится окно, где это можно отменить. Пока вы работаете в программе или вас нет за компьютером, Vahter её не тронет.</value>
+  </data>
+  <data name="AllowCloseAnyTitle" xml:space="preserve">
+    <value>Разрешить закрывать любую разросшуюся программу?</value>
+  </data>
+  <data name="AllowCloseAnyMessage" xml:space="preserve">
+    <value>Правило действует на все программы сразу, кроме системных. Когда одна из них разрастётся и памяти не хватит, Vahter закроет её вместе со всем, что она запустила. Несохранённое в ней пропадёт. За {0} до этого появится окно, где это можно отменить. Пока вы работаете в программе или вас нет за компьютером, Vahter её не тронет.</value>
+  </data>
+  <data name="ColumnDone" xml:space="preserve">
+    <value>Что сделал Vahter</value>
+  </data>
+  <data name="DoneRecorded" xml:space="preserve">
+    <value>записал</value>
+  </data>
+  <data name="DoneWarned" xml:space="preserve">
+    <value>предупредил</value>
+  </data>
+  <data name="DoneWaiting" xml:space="preserve">
+    <value>закроет, когда будет можно</value>
+  </data>
+  <data name="DoneClosed" xml:space="preserve">
+    <value>закрыл</value>
+  </data>
+  <data name="DonePartly" xml:space="preserve">
+    <value>закрыл не всё</value>
+  </data>
+  <data name="DoneFailed" xml:space="preserve">
+    <value>не смог закрыть</value>
+  </data>
+  <data name="DoneCancelled" xml:space="preserve">
+    <value>не закрыл: вы отменили</value>
+  </data>
+  <data name="CloseNobodyWatching" xml:space="preserve">
+    <value>нет, вас не было у экрана</value>
+  </data>
+  <data name="RuleAlertTitle" xml:space="preserve">
+    <value>Сработало правило</value>
+  </data>
+  <data name="RuleAlertText" xml:space="preserve">
+    <value>{0}: {1}. Выделено {2}, в оперативке {3}.</value>
+  </data>
+  <data name="RuleClosedTitle" xml:space="preserve">
+    <value>Vahter закрыл {0}</value>
+  </data>
+  <data name="RuleClosedText" xml:space="preserve">
+    <value>Сработало правило: {0}. Памяти не хватало, в оперативке программа занимала {1}.</value>
+  </data>
+  <data name="RulePartlyTitle" xml:space="preserve">
+    <value>Vahter закрыл {0} не полностью</value>
+  </data>
+  <data name="RuleNotClosedTitle" xml:space="preserve">
+    <value>Vahter не смог закрыть {0}</value>
+  </data>
+  <data name="RuleNotClosedText" xml:space="preserve">
+    <value>Сработало правило: {0}. Что именно не вышло, записано в журнале.</value>
+  </data>
+  <data name="CancelTooLate" xml:space="preserve">
+    <value>{0}: отменить не удалось, программа уже закрывается</value>
+  </data>
+  <data name="WarningTitle" xml:space="preserve">
+    <value>Vahter закроет {0}</value>
+  </data>
+  <data name="WarningLeft" xml:space="preserve">
+    <value>Осталось {0} с</value>
+  </data>
+  <data name="WarningNow" xml:space="preserve">
+    <value>Закрываю…</value>
+  </data>
+  <data name="WarningMessage" xml:space="preserve">
+    <value>Сработало ваше правило, а памяти не хватает. Освободится до {0}. Несохранённое в программе пропадёт.</value>
+  </data>
+  <data name="WarningOthers" xml:space="preserve">
+    <value>Вместе с ней закроются: {0}</value>
+  </data>
+  <data name="WarningCancel" xml:space="preserve">
+    <value>Не закрывать</value>
   </data>
 </root>

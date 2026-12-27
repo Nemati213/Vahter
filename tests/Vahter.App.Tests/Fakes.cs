@@ -190,8 +190,20 @@ internal sealed class FakeSettings : IAppSettings
     public bool IsTrayExplained { get; set; }
 }
 
-/// <summary>Правила и всё, что им нужно: хранилище, записи, активное окно и политика.</summary>
-internal sealed class FakeRules : IRuleStore, IRuleLog, IFocusSource, IProtectionPolicy
+/// <summary>Окно отмены, которого никто не видит.</summary>
+internal sealed class FakeCloseWarning : ICloseWarningView
+{
+    public CloseWarning? Shown { get; private set; }
+
+    public Action Cancel { get; private set; } = () => { };
+
+    public void Show(CloseWarning warning, Action cancel) => (Shown, Cancel) = (warning, cancel);
+
+    public void Hide() => Shown = null;
+}
+
+/// <summary>Правила и всё, что им нужно: хранилище, записи, активное окно, экран и политика.</summary>
+internal sealed class FakeRules : IRuleStore, IRuleLog, IFocusSource, IProtectionPolicy, IScreenAttention
 {
     private readonly List<RuleTrigger> _written = [];
 
@@ -237,6 +249,8 @@ internal sealed class FakeRules : IRuleStore, IRuleLog, IFocusSource, IProtectio
     }
 
     public ProtectionVerdict Check(ProcessKey key, ProcessAction action) => Verdict;
+
+    public bool CanSeeWarning() => true;
 }
 
 internal sealed class ManualTime : TimeProvider
@@ -340,10 +354,16 @@ internal sealed class FakePlatform
         services.AddSingleton<IRuleStore>(Rules);
         services.AddSingleton<IRuleLog>(Rules);
         services.AddSingleton<IFocusSource>(Rules);
-        services.AddSingleton(new CloseForecaster(Rules));
+        services.AddSingleton(CreateForecaster());
+        services.AddSingleton(provider => CreateCloser(provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<Func<RefusalReason, string>>(_ => reason => $"<{reason}>");
     }
+
+    public CloseForecaster CreateForecaster() => new(Rules, Rules);
+
+    /// <summary>Закрывает понарошку: просьбы попадают в <see cref="Calls"/>.</summary>
+    public RuleCloser CreateCloser(TimeProvider time) => new(this, CreateForecaster(), Rules, RuleTexts.NameOf, time);
 
     public void Show(MonitorFrame frame)
     {

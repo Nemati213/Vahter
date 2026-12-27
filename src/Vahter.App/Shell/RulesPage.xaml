@@ -5,6 +5,16 @@
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              xmlns:vm="clr-namespace:Vahter.App.ViewModels"
              Focusable="False">
+    <UserControl.Resources>
+        <Style x:Key="ReactionBox" BasedOn="{StaticResource DefaultComboBoxStyle}" TargetType="ComboBox">
+            <Setter Property="Width" Value="184" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="DisplayMemberPath" Value="Text" />
+            <Setter Property="ItemsSource" Value="{x:Static vm:RulesViewModel.Reactions}" />
+            <Setter Property="SelectedValuePath" Value="Value" />
+        </Style>
+    </UserControl.Resources>
+
     <!-- В низком окне страница прокручивается, а список сохраняет свою высоту -->
     <ScrollViewer x:Name="Scroller"
                   Margin="12,0,4,0"
@@ -12,7 +22,7 @@
                   Focusable="False"
                   HorizontalScrollBarVisibility="Disabled"
                   VerticalScrollBarVisibility="Auto">
-        <Grid Height="{Binding ViewportHeight, ElementName=Scroller}" MinHeight="540">
+        <Grid Height="{Binding ViewportHeight, ElementName=Scroller}" MinHeight="620">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
@@ -23,57 +33,73 @@
             </Grid.RowDefinitions>
 
             <StackPanel Margin="4,0,12,8">
-                <TextBlock Text="{x:Static res:Strings.RulesTrial}" TextWrapping="Wrap" />
+                <TextBlock Text="{x:Static res:Strings.RulesAbout}" TextWrapping="Wrap" />
                 <TextBlock Style="{StaticResource Secondary}" Text="{x:Static res:Strings.RulesWhenOpen}" TextWrapping="Wrap" />
             </StackPanel>
 
             <StackPanel Grid.Row="1" Margin="4,0,12,8">
-                <CheckBox Content="{x:Static res:Strings.RuleGrowth}"
-                          Cursor="Arrow"
-                          IsChecked="{Binding IsGrowthOn}"
-                          Padding="0,5,8,6"
-                          Style="{StaticResource DefaultCheckBoxStyle}" />
+                <StackPanel Orientation="Horizontal">
+                    <CheckBox Content="{x:Static res:Strings.RuleGrowth}"
+                              Cursor="Arrow"
+                              IsChecked="{Binding IsGrowthOn}"
+                              Padding="0,5,8,6"
+                              Style="{StaticResource DefaultCheckBoxStyle}" />
+                    <ComboBox x:Name="GrowthReactionBox"
+                              Margin="8,0,0,0"
+                              AutomationProperties.Name="{x:Static res:Strings.RuleReactionOfGrowth}"
+                              SelectedValue="{Binding GrowthReaction}"
+                              Style="{StaticResource ReactionBox}" />
+                </StackPanel>
                 <TextBlock Margin="28,0,0,0" Style="{StaticResource Secondary}" Text="{x:Static vm:RulesViewModel.GrowthAbout}" TextWrapping="Wrap" />
             </StackPanel>
 
             <!-- Правил бывает много, а место нужно и списку внизу -->
             <ScrollViewer Grid.Row="2"
-                          MaxHeight="136"
+                          MaxHeight="188"
                           Margin="4,0,8,0"
                           CanContentScroll="False"
                           Focusable="False"
                           HorizontalScrollBarVisibility="Disabled"
                           VerticalScrollBarVisibility="Auto">
                 <ItemsControl x:Name="LimitList"
+                              HorizontalAlignment="Left"
                               AutomationProperties.Name="{x:Static res:Strings.RulesOwn}"
                               Focusable="False"
                               ItemsSource="{Binding Limits}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <DockPanel Height="34">
+                            <DockPanel Height="46">
+                                <ui:Button AutomationProperties.Name="{Binding RemoveText, Mode=OneWay}"
+                                           Command="{Binding RemoveCommand}"
+                                           DockPanel.Dock="Right"
+                                           Style="{StaticResource ArrowButton}">
+                                    <ui:Button.Icon>
+                                        <ui:FontIcon FontFamily="{StaticResource SegoeFluentIcons}" FontSize="12" Glyph="&#xE74D;" />
+                                    </ui:Button.Icon>
+                                </ui:Button>
+                                <ComboBox Margin="8,0,0,0"
+                                          AutomationProperties.Name="{Binding ReactionName, Mode=OneWay}"
+                                          DockPanel.Dock="Right"
+                                          SelectedValue="{Binding Reaction}"
+                                          Style="{StaticResource ReactionBox}" />
                                 <CheckBox VerticalAlignment="Center"
                                           AutomationProperties.Name="{Binding SpokenName, Mode=OneWay}"
                                           Cursor="Arrow"
                                           IsChecked="{Binding IsOn}"
                                           Padding="0,5,8,6"
                                           Style="{StaticResource DefaultCheckBoxStyle}">
-                                    <StackPanel Orientation="Horizontal">
+                                    <!-- В две строки: в узком окне рядом они не помещаются -->
+                                    <DockPanel ToolTip="{Binding Path, Mode=OneWay}">
                                         <Grid Width="16" Height="16" Margin="0,0,8,0">
                                             <TextBlock Style="{StaticResource DefaultAppGlyph}" />
                                             <Image Source="{Binding Icon, Mode=OneWay}" Stretch="Uniform" />
                                         </Grid>
-                                        <TextBlock MaxWidth="260" VerticalAlignment="Center" Text="{Binding NameText, Mode=OneWay}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Path, Mode=OneWay}" />
-                                        <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Style="{StaticResource Secondary}" Text="{Binding RuleText, Mode=OneWay}" />
-                                    </StackPanel>
+                                        <StackPanel MaxWidth="320">
+                                            <TextBlock Text="{Binding NameText, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Style="{StaticResource Secondary}" Text="{Binding RuleText, Mode=OneWay}" />
+                                        </StackPanel>
+                                    </DockPanel>
                                 </CheckBox>
-                                <ui:Button HorizontalAlignment="Left"
-                                           AutomationProperties.Name="{Binding RemoveText, Mode=OneWay}"
-                                           Command="{Binding RemoveCommand}"
-                                           Style="{StaticResource ArrowButton}">
-                                    <ui:Button.Icon>
-                                        <ui:FontIcon FontFamily="{StaticResource SegoeFluentIcons}" FontSize="12" Glyph="&#xE74D;" />
-                                    </ui:Button.Icon>
-                                </ui:Button>
                             </DockPanel>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
@@ -154,7 +180,7 @@
                              VirtualizingPanel.VirtualizationMode="Recycling">
                     <ui:ListView.View>
                         <ui:GridView AllowsColumnReorder="False" ColumnHeaderContainerStyle="{StaticResource Header}">
-                            <GridViewColumn Width="132">
+                            <GridViewColumn Width="124">
                                 <GridViewColumn.Header>
                                     <GridViewColumnHeader HorizontalContentAlignment="Left" Content="{x:Static res:Strings.ColumnWhen}" />
                                 </GridViewColumn.Header>
@@ -164,7 +190,7 @@
                                     </DataTemplate>
                                 </GridViewColumn.CellTemplate>
                             </GridViewColumn>
-                            <GridViewColumn Width="188">
+                            <GridViewColumn Width="176">
                                 <GridViewColumn.Header>
                                     <GridViewColumnHeader HorizontalContentAlignment="Left" Content="{x:Static res:Strings.ColumnName}" />
                                 </GridViewColumn.Header>
@@ -180,13 +206,33 @@
                                     </DataTemplate>
                                 </GridViewColumn.CellTemplate>
                             </GridViewColumn>
-                            <GridViewColumn Width="208">
+                            <GridViewColumn Width="200">
                                 <GridViewColumn.Header>
                                     <GridViewColumnHeader HorizontalContentAlignment="Left" Content="{x:Static res:Strings.ColumnRule}" />
                                 </GridViewColumn.Header>
                                 <GridViewColumn.CellTemplate>
                                     <DataTemplate>
                                         <TextBlock Style="{StaticResource TextCell}" Text="{Binding RuleText, Mode=OneWay}" />
+                                    </DataTemplate>
+                                </GridViewColumn.CellTemplate>
+                            </GridViewColumn>
+                            <GridViewColumn Width="196">
+                                <GridViewColumn.Header>
+                                    <GridViewColumnHeader HorizontalContentAlignment="Left" Content="{x:Static res:Strings.ColumnDone}" />
+                                </GridViewColumn.Header>
+                                <GridViewColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Style="{StaticResource TextCell}" Text="{Binding DoneText, Mode=OneWay}" />
+                                    </DataTemplate>
+                                </GridViewColumn.CellTemplate>
+                            </GridViewColumn>
+                            <GridViewColumn Width="232">
+                                <GridViewColumn.Header>
+                                    <GridViewColumnHeader HorizontalContentAlignment="Left" Content="{x:Static res:Strings.ColumnWouldClose}" ToolTip="{x:Static res:Strings.TipWouldClose}" />
+                                </GridViewColumn.Header>
+                                <GridViewColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Style="{StaticResource TextCell}" Text="{Binding CloseText, Mode=OneWay}" />
                                     </DataTemplate>
                                 </GridViewColumn.CellTemplate>
                             </GridViewColumn>
@@ -210,23 +256,13 @@
                                     </DataTemplate>
                                 </GridViewColumn.CellTemplate>
                             </GridViewColumn>
-                            <GridViewColumn Width="256">
-                                <GridViewColumn.Header>
-                                    <GridViewColumnHeader Padding="16,0,6,0" HorizontalContentAlignment="Left" Content="{x:Static res:Strings.ColumnWouldClose}" ToolTip="{x:Static res:Strings.TipWouldClose}" />
-                                </GridViewColumn.Header>
-                                <GridViewColumn.CellTemplate>
-                                    <DataTemplate>
-                                        <TextBlock Margin="16,0,0,0" Style="{StaticResource TextCell}" Text="{Binding CloseText, Mode=OneWay}" />
-                                    </DataTemplate>
-                                </GridViewColumn.CellTemplate>
-                            </GridViewColumn>
                             <GridViewColumn Width="420">
                                 <GridViewColumn.Header>
-                                    <GridViewColumnHeader HorizontalContentAlignment="Left" Content="{x:Static res:Strings.ColumnPath}" />
+                                    <GridViewColumnHeader Padding="16,0,6,0" HorizontalContentAlignment="Left" Content="{x:Static res:Strings.ColumnPath}" />
                                 </GridViewColumn.Header>
                                 <GridViewColumn.CellTemplate>
                                     <DataTemplate>
-                                        <TextBlock Style="{StaticResource TextCell}" Text="{Binding PathText, Mode=OneWay}" />
+                                        <TextBlock Margin="16,0,0,0" Style="{StaticResource TextCell}" Text="{Binding PathText, Mode=OneWay}" />
                                     </DataTemplate>
                                 </GridViewColumn.CellTemplate>
                             </GridViewColumn>

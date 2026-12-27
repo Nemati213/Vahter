@@ -31,7 +31,7 @@ public partial class MainWindow : FluentWindow
     // Выбран «Выход», а не крестик
     private bool _isExiting;
 
-    public MainWindow(MainWindowViewModel viewModel, ContentDialogs dialogs, IconLoader icons, ExitGuard exit, TrayPresence tray)
+    public MainWindow(MainWindowViewModel viewModel, ContentDialogs dialogs, IconLoader icons, ExitGuard exit, TrayPresence tray, RuleAlerts alerts)
     {
         _tray = tray;
         _model = viewModel;
@@ -53,6 +53,9 @@ public partial class MainWindow : FluentWindow
         tray.OpenRequested += BringToFront;
         tray.ExitRequested += Exit;
         tray.Homeless += ReturnToTaskbar;
+
+        // Открытое предупреждение не дало бы приложению закончиться вместе с окном
+        Closed += (_, _) => alerts.Dispose();
         Loaded += OnLoaded;
         Application.Current.SessionEnding += (_, _) => _exit.AllowExit();
         foreach (var notice in new[] { viewModel.Memory.Warning, viewModel.Leftovers, viewModel.CaptureProblem, viewModel.Notice })

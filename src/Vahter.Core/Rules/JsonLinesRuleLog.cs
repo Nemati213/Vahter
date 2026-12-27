@@ -5,7 +5,7 @@ using Vahter.Core.Journal;
 
 namespace Vahter.Core.Rules;
 
-/// <summary>Срабатывания в файле: одно, одна строка JSON. В журнал действий они не идут: действий не было.</summary>
+/// <summary>Срабатывания в файле: одно, одна строка JSON. Сами закрытия, как и все действия, есть ещё и в журнале.</summary>
 public sealed class JsonLinesRuleLog(string filePath) : IRuleLog
 {
     private const long MaxFileBytes = 1024 * 1024;

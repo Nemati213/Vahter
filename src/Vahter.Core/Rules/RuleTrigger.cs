@@ -1,12 +1,18 @@
 namespace Vahter.Core.Rules;
 
-/// <summary>Закрыл бы Vahter программу, будь правило настоящим.</summary>
+/// <summary>Можно ли правилу закрыть программу прямо сейчас.</summary>
 public enum CloseForecast
 {
     WouldClose,
 
     /// <summary>Памяти хватало, и закрывать было незачем.</summary>
     EnoughMemory,
+
+    /// <summary>
+    /// Экран погашен, заблокирован или занят игрой, либо за компьютером давно никого нет: предупреждение никто не увидит
+    /// и отменить не сможет.
+    /// </summary>
+    NobodyWatching,
 
     /// <summary>Человек в это время работал в ней.</summary>
     InUse,
@@ -21,7 +27,23 @@ public enum CloseForecast
     Protected,
 }
 
-/// <summary>Одно срабатывание в пробном режиме. Хранит всё, что нужно для показа: само правило могут потом изменить.</summary>
+/// <summary>О чём запись.</summary>
+public enum RuleStep
+{
+    Triggered,
+
+    Closed,
+
+    /// <summary>Часть процессов осталась: Windows не дала или вмешалась политика.</summary>
+    PartlyClosed,
+
+    NotClosed,
+
+    /// <summary>Человек нажал «Не закрывать».</summary>
+    Cancelled,
+}
+
+/// <summary>Правило сработало или довело дело до конца. Хранит всё, что нужно для показа: само правило могут потом изменить.</summary>
 public sealed record RuleTrigger
 {
     public required DateTime AtUtc { get; init; }
@@ -45,4 +67,9 @@ public sealed record RuleTrigger
     public required long WorkingSetBytes { get; init; }
 
     public required CloseForecast Close { get; init; }
+
+    /// <summary>Что правило должно было сделать.</summary>
+    public RuleReaction Reaction { get; init; }
+
+    public RuleStep Step { get; init; }
 }

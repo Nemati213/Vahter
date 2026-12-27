@@ -5,21 +5,43 @@ using Vahter.Core.Rules;
 
 namespace Vahter.App.Lists;
 
+/// <summary>Правила словами.</summary>
+internal static class RuleTexts
+{
+    /// <summary>Что случилось: одинаково в списке, в уведомлении и в окне отмены.</summary>
+    public static string Of(RuleTrigger trigger) => trigger.LimitBytes is { } limit
+        ? Limit(limit, trigger.HeldFor)
+        : Format.Text(Strings.RuleGrown, Format.Bytes(trigger.GrowthBytes));
+
+    public static string Limit(long bytes, TimeSpan holdFor) =>
+        Format.Text(Strings.RuleLimit, Format.Bytes(bytes), Format.Minutes(holdFor));
+
+    /// <summary>Как правило названо в журнале действий.</summary>
+    public static string NameOf(LimitRule? limit) => limit is null
+        ? Strings.RuleGrowth
+        : Format.Text(Strings.RuleName, limit.Program.Name, Limit(limit.Bytes, limit.HoldFor));
+}
+
 /// <summary>Своё правило в списке. Флажок и кнопка просят об изменении, а строку меняет уже сохранённое правило.</summary>
 public sealed class LimitRow : IconRow, IListRow<string, LimitRule>
 {
     private readonly Action<string, bool> _turn;
+    private readonly Action<string, RuleReaction> _react;
     private bool _isOn;
+    private RuleReaction _reaction;
 
     /// <param name="key">Ключ программы: правило у неё одно.</param>
     /// <param name="turn">Человек щёлкнул флажок.</param>
+    /// <param name="react">Человек выбрал, что делать.</param>
     /// <param name="remove">Человек убирает правило.</param>
     /// <param name="icons">Значки.</param>
-    public LimitRow(string key, Action<string, bool> turn, Action<string> remove, IIconLoader icons)
+    public LimitRow(
+        string key, Action<string, bool> turn, Action<string, RuleReaction> react, Action<string> remove, IIconLoader icons)
         : base(icons)
     {
         Key = key;
         _turn = turn;
+        _react = react;
         RemoveCommand = new RelayCommand(() => remove(key));
     }
 
@@ -28,6 +50,8 @@ public sealed class LimitRow : IconRow, IListRow<string, LimitRule>
     public IRelayCommand RemoveCommand { get; }
 
     public string RuleText { get; private set => SetProperty(ref field, value); } = "";
+
+    public string ReactionName { get; private set => SetProperty(ref field, value); } = "";
 
     public string RemoveText { get; private set => SetProperty(ref field, value); } = "";
 
@@ -41,17 +65,30 @@ public sealed class LimitRow : IconRow, IListRow<string, LimitRule>
         }
     }
 
+    public RuleReaction Reaction
+    {
+        get => _reaction;
+        set
+        {
+            if (value != _reaction)
+                _react(Key, value);
+        }
+    }
+
     public void Update(LimitRule data)
     {
         Path = data.Program.Path;
         NameText = data.Program.Name;
-        RuleText = Format.Text(Strings.RuleLimit, Format.Bytes(data.Bytes), Format.Minutes(data.HoldFor));
+        RuleText = RuleTexts.Limit(data.Bytes, data.HoldFor);
         SpokenName = $"{NameText}, {RuleText}";
         RemoveText = Format.Text(Strings.RuleRemove, NameText);
+        ReactionName = Format.Text(Strings.RuleReactionOf, NameText);
         _isOn = data.IsOn;
+        _reaction = data.Reaction;
 
-        // Всегда: если записать не вышло, флажок на экране надо вернуть назад
+        // Всегда: если записать не вышло или человек передумал, на экране надо вернуть прежнее
         OnPropertyChanged(nameof(IsOn));
+        OnPropertyChanged(nameof(Reaction));
         RefreshIcon();
     }
 }
@@ -60,7 +97,7 @@ public sealed class LimitRow : IconRow, IListRow<string, LimitRule>
 /// <param name="WhenText">Когда, по местному времени.</param>
 public sealed record TriggerData(RuleTrigger Trigger, string WhenText);
 
-/// <summary>Одно срабатывание в пробном режиме.</summary>
+/// <summary>Одна запись: правило сработало или довело дело до конца.</summary>
 public sealed class TriggerRow(RuleTrigger key, IIconLoader icons) : IconRow(icons), IListRow<RuleTrigger, TriggerData>
 {
     public RuleTrigger Key { get; } = key;
@@ -68,6 +105,8 @@ public sealed class TriggerRow(RuleTrigger key, IIconLoader icons) : IconRow(ico
     public string WhenText { get; private set => SetProperty(ref field, value); } = "";
 
     public string RuleText { get; private set => SetProperty(ref field, value); } = "";
+
+    public string DoneText { get; private set => SetProperty(ref field, value); } = "";
 
     public string CommittedText { get; private set => SetProperty(ref field, value); } = "";
 
@@ -84,21 +123,33 @@ public sealed class TriggerRow(RuleTrigger key, IIconLoader icons) : IconRow(ico
         PathText = trigger.ProgramPath ?? Strings.PathUnknown;
         NameText = trigger.ProgramName;
         WhenText = data.WhenText;
-        RuleText = trigger.LimitBytes is { } limit
-            ? Format.Text(Strings.RuleLimit, Format.Bytes(limit), Format.Minutes(trigger.HeldFor))
-            : Format.Text(Strings.RuleGrown, Format.Bytes(trigger.GrowthBytes));
+        RuleText = RuleTexts.Of(trigger);
+        DoneText = trigger.Step switch
+        {
+            RuleStep.Closed => Strings.DoneClosed,
+            RuleStep.PartlyClosed => Strings.DonePartly,
+            RuleStep.NotClosed => Strings.DoneFailed,
+            RuleStep.Cancelled => Strings.DoneCancelled,
+            _ => trigger.Reaction switch
+            {
+                RuleReaction.Warn => Strings.DoneWarned,
+                RuleReaction.Close => Strings.DoneWaiting,
+                _ => Strings.DoneRecorded,
+            },
+        };
         CommittedText = Format.Bytes(trigger.PrivateBytes);
         ResidentText = Format.Bytes(trigger.WorkingSetBytes);
-        CloseText = trigger.Close switch
+        CloseText = trigger.Step != RuleStep.Triggered ? "" : trigger.Close switch
         {
             CloseForecast.WouldClose => Strings.CloseYes,
             CloseForecast.EnoughMemory => Strings.CloseEnoughMemory,
+            CloseForecast.NobodyWatching => Strings.CloseNobodyWatching,
             CloseForecast.InUse => Strings.CloseInUse,
             CloseForecast.FocusUnknown => Strings.CloseFocusUnknown,
             CloseForecast.ManyInside => Strings.CloseManyInside,
             _ => Strings.CloseProtected,
         };
-        SpokenName = $"{WhenText}, {NameText}, {RuleText}";
+        SpokenName = $"{WhenText}, {NameText}, {RuleText}, {DoneText}";
         RefreshIcon();
     }
 }

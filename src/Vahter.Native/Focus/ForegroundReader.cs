@@ -112,7 +112,7 @@ internal sealed unsafe class ForegroundReader
     }
 
     /// <summary>Сеанс заблокирован, или к компьютеру подключён другой пользователь.</summary>
-    private static bool IsSessionLocked()
+    internal static bool IsSessionLocked()
     {
         PWSTR buffer;
         uint size;
@@ -134,7 +134,7 @@ internal sealed unsafe class ForegroundReader
     }
 
     /// <summary>Запрос прав администратора идёт на отдельном рабочем столе, и открыть его Windows не даёт.</summary>
-    private static bool IsSecureDesktop()
+    internal static bool IsSecureDesktop()
     {
         var desktop = PInvoke.OpenInputDesktop(0, false, DESKTOP_ACCESS_FLAGS.DESKTOP_READOBJECTS);
         if (desktop.IsNull)

@@ -26,7 +26,9 @@ internal static class AppServices
         services.AddSingleton<TrayPresence>();
         services.AddSingleton<HistoryViewModel>();
         services.AddSingleton<UsageViewModel>();
-        services.AddSingleton<RuleTrial>();
+        services.AddSingleton<RuleWatcher>();
+        services.AddSingleton<ICloseWarningView, CloseWarningView>();
+        services.AddSingleton<RuleAlerts>();
         services.AddSingleton<RulesViewModel>();
         services.AddSingleton<SettingsViewModel>();
         services.AddSingleton<MainWindowViewModel>();

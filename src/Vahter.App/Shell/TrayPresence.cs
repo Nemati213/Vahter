@@ -76,7 +76,10 @@ public sealed class TrayPresence : IDisposable
     }
 
     /// <summary>Окна нет, поэтому о нехватке памяти говорит значок.</summary>
-    public void WarnAboutMemory(string text) => _icon.Notify(Strings.MemoryAlertTitle, text);
+    public void WarnAboutMemory(string text) => Notify(Strings.MemoryAlertTitle, text);
+
+    /// <summary>Без значка не покажет ничего: сначала смотреть <see cref="IsShown"/>.</summary>
+    public void Notify(string title, string text) => _icon.Notify(title, text);
 
     public void Dispose()
     {

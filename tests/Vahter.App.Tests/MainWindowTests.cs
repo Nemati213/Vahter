@@ -99,6 +99,7 @@ public sealed class MainWindowTests
 
         ConfirmKill(platform, window, model);
         ChooseCores(platform, window, model);
+        WarnBeforeClosing(window, (CloseWarningView)services.GetRequiredService<ICloseWarningView>());
         LiveInTheTray(platform, window, model);
         CloseWithFrozen(platform, window);
         Assert.Empty(errors.Messages);
@@ -254,18 +255,26 @@ public sealed class MainWindowTests
         Assert.Equal(8, model.Rules.Limits.Count);
 
         // Много своих правил не вытесняет список, и места хватает даже в самом маленьком окне
+        var longest = Format.Text(Strings.RuleLimit, Format.Bytes(12L << 30), Format.Minutes(TimeSpan.FromHours(1)));
         foreach (var (width, height) in new[] { (720.0, 480.0), (1200, 760) })
         {
             (window.Width, window.Height) = (width, height);
             Settle();
             window.UpdateLayout();
             Assert.True(page.List.ActualHeight >= 90, $"{width}: список {page.List.ActualHeight}");
+
+            // Имя и условие правила не сжаты соседями
+            foreach (var text in Descendants(page.LimitList).OfType<System.Windows.Controls.TextBlock>().Where(x => x.Text.StartsWith("p0", StringComparison.Ordinal) || x.Text == longest))
+            {
+                var whole = new System.Windows.Controls.TextBlock { Text = text.Text, FontSize = text.FontSize, FontFamily = window.FontFamily };
+                whole.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                Assert.True(text.ActualWidth >= whole.DesiredSize.Width - 1, $"{width}: «{text.Text}» {text.ActualWidth} из {whole.DesiredSize.Width}");
+            }
         }
 
         // Самые длинные тексты видны целиком: из них складывается ответ, ради которого проба и нужна
         var columns = ((System.Windows.Controls.GridView)page.List.View).Columns;
-        var longest = Format.Text(Strings.RuleLimit, Format.Bytes(12L << 30), Format.Minutes(TimeSpan.FromHours(1)));
-        foreach (var (column, text, margin) in new[] { (2, longest, 0), (5, Strings.CloseProtected, 16) })
+        foreach (var (column, text, margin) in new[] { (2, longest, 0), (3, Strings.DoneWaiting, 0), (4, Strings.CloseProtected, 0), (4, Strings.CloseFocusUnknown, 0) })
         {
             var natural = new System.Windows.Controls.TextBlock { Text = text, FontSize = 12, FontFamily = window.FontFamily };
             natural.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
@@ -280,7 +289,60 @@ public sealed class MainWindowTests
         box.SelectedIndex = 0;
         Assert.Contains(@"C:\Apps\chrome.exe", model.Rules.Program!.ToString(), StringComparison.Ordinal);
         Assert.True(model.Rules.AddCommand.CanExecute(null));
+        // Что делает правило, видно сразу, и пока это только запись
+        Assert.Equal(Strings.ReactionRecord, page.GrowthReactionBox.Text);
+        var boxes = Descendants(page.LimitList).OfType<System.Windows.Controls.ComboBox>().ToList();
+        Assert.Equal(8, boxes.Count);
+        Assert.All(boxes, x => Assert.Equal(Strings.ReactionRecord, x.Text));
+
+        // Разрешение закрывать спрашивают, и отказ возвращает прежний выбор
+        boxes[0].SelectedValue = RuleReaction.Close;
+        Press(WaitForDialog(window), "CloseButton");
+        WaitFor(() => window.DialogHost.Content is null);
+        Settle();
+        Assert.Equal(Strings.ReactionRecord, boxes[0].Text);
+        boxes[0].SelectedValue = RuleReaction.Close;
+        Press(WaitForDialog(window), "PrimaryButton");
+        WaitFor(() => window.DialogHost.Content is null);
+        Assert.Equal(RuleReaction.Close, platform.Rules.Rules.Limits[0].Reaction);
+        Assert.Equal(Strings.ReactionClose, boxes[0].Text);
         platform.Rules.Rules = RuleSet.Default;
+    }
+
+    /// <summary>Окно отмены: видно целиком, фокус не забирает, любой способ его закрыть значит «не закрывать».</summary>
+    private static void WarnBeforeClosing(MainWindow window, CloseWarningView view)
+    {
+        var said = 0;
+        var warning = new CloseWarning("K", "chrome.exe", @"C:\Apps\chrome.exe", 5L << 30, 3L << 30, ["a.exe", "b.exe", "c.exe", "d.exe", "e.exe", "f.exe"]);
+        var focused = Keyboard.FocusedElement;
+        view.Show(warning, () => said++);
+        var shown = view.Window!;
+        Settle();
+        shown.UpdateLayout();
+        Assert.True(shown.IsVisible && shown.Topmost && !shown.IsActive);
+        Assert.Same(focused, Keyboard.FocusedElement);
+        Assert.Contains("chrome.exe", shown.TitleText.Text, StringComparison.Ordinal);
+        Assert.Contains("3,0 ГБ", shown.MessageText.Text, StringComparison.Ordinal);
+        Assert.EndsWith("e.exe…", shown.OthersText.Text, StringComparison.Ordinal);
+        Assert.StartsWith("Осталось", shown.LeftText.Text, StringComparison.Ordinal);
+        Assert.True(SystemParameters.WorkArea.Contains(new Rect(shown.Left, shown.Top, shown.ActualWidth, shown.ActualHeight)));
+
+        ((IInvokeProvider)new ButtonAutomationPeer(shown.CancelButton)).Invoke();
+        WaitFor(() => !shown.IsVisible);
+        Assert.Equal(1, said);
+
+        view.Show(warning, () => said++);
+        view.Window!.Close();
+        Assert.Equal(2, said);
+
+        // Убрал сам Vahter: человек ничего не говорил
+        view.Show(warning with { Others = [] }, () => said++);
+        shown = view.Window!;
+        Assert.False(shown.OthersText.IsVisible);
+        view.Hide();
+        Assert.False(shown.IsVisible);
+        Assert.Equal(2, said);
+        Assert.True(window.IsVisible);
     }
 
     /// <summary>В шаблоне WPF-UI на стыке полос прокрутки две белые линии. Сменится имя шаблона, и они вернутся.</summary>

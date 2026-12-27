@@ -26,14 +26,37 @@ public sealed class RuleFilesTests : IDisposable
     public void Rules_survive_a_restart()
     {
         var first = Machine.Limit(Machine.Editor, 2, 10);
-        var second = Machine.Limit(@"D:\Игры\игра.exe", 6, 5, isOn: false);
-        Assert.True(new JsonRuleStore(_path).TrySet(new RuleSet(false, [first, second])));
+        var second = Machine.Limit(@"D:\Игры\игра.exe", 6, 5, isOn: false, RuleReaction.Close);
+        Assert.True(new JsonRuleStore(_path).TrySet(new RuleSet(false, [first, second], RuleReaction.Warn)));
 
         var rules = new JsonRuleStore(_path).Get();
 
-        Assert.False(rules.IsGrowthOn);
+        Assert.Equal((false, RuleReaction.Warn), (rules.IsGrowthOn, rules.OnGrowth));
         Assert.Equal([first, second], rules.Limits);
         Assert.Equal(_path, Assert.Single(Directory.GetFiles(Path.GetDirectoryName(_path)!)));
+    }
+
+    [Fact]
+    public void Rules_from_the_trial_version_still_only_record()
+    {
+        File.WriteAllText(_path, """
+            {"isGrowthOn":true,"limits":[{"program":{"key":"K","name":"n.exe","path":"C:\\n.exe"},"bytes":5,"holdFor":"00:10:00","isOn":true}]}
+            """);
+
+        var rules = new JsonRuleStore(_path).Get();
+
+        Assert.Equal((true, RuleReaction.Record), (rules.IsGrowthOn, rules.OnGrowth));
+        Assert.Equal(RuleReaction.Record, Assert.Single(rules.Limits).Reaction);
+    }
+
+    [Fact]
+    public void Permission_that_is_not_understood_is_no_permission()
+    {
+        new JsonRuleStore(_path).TrySet(new RuleSet(true, [Machine.Limit(Machine.Editor, 2, 10, reaction: (RuleReaction)7)], (RuleReaction)9));
+
+        var rules = new JsonRuleStore(_path).Get();
+
+        Assert.Equal((RuleReaction.Record, RuleReaction.Record), (rules.OnGrowth, Assert.Single(rules.Limits).Reaction));
     }
 
     [Fact]
@@ -113,12 +136,20 @@ public sealed class RuleFilesTests : IDisposable
             WorkingSetBytes = 3,
             Close = CloseForecast.InUse,
         };
-        var limit = growth with { LimitBytes = 6, GrowthBytes = 0, ProgramPath = null, Close = CloseForecast.Protected };
+        var limit = growth with { LimitBytes = 6, GrowthBytes = 0, ProgramPath = null, Close = CloseForecast.Protected, Reaction = RuleReaction.Close, Step = RuleStep.Cancelled };
         log.Write(growth);
         File.AppendAllText(_folder.PathTo("rules-log.jsonl"), "мусор\n{}\nnull\n");
+
+        // Строка пробной версии: полей о действии в ней ещё нет
+        File.AppendAllText(_folder.PathTo("rules-log.jsonl"), """
+            {"atUtc":"2026-12-27T08:46:17Z","programName":"old.exe","heldFor":"00:05:00","growthBytes":5,"privateBytes":7,"workingSetBytes":3,"close":"InUse"}
+
+            """);
         log.Write(limit);
 
-        Assert.Equal([limit, growth], log.ReadRecent(10));
+        var recent = log.ReadRecent(10);
+        Assert.Equal([limit, growth], [recent[0], recent[2]]);
+        Assert.Equal(("old.exe", RuleReaction.Record, RuleStep.Triggered), (recent[1].ProgramName, recent[1].Reaction, recent[1].Step));
         Assert.Contains("игра.exe", File.ReadAllText(_folder.PathTo("rules-log.jsonl")), StringComparison.Ordinal);
     }
 }

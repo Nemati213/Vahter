@@ -6,27 +6,34 @@ using Vahter.Core.Usage;
 
 namespace Vahter.Core.Tests.Rules;
 
-public sealed class RuleTrialTests : IDisposable
+public sealed class RuleWatcherTests : IAsyncDisposable
 {
     private static readonly TimeSpan Old = TimeSpan.FromHours(5);
 
     private readonly Machine _machine = new() { Pressure = PressureLevel.Low };
-    private readonly RuleTrial _trial;
+    private readonly RuleCloser _closer;
+    private readonly RuleWatcher _watcher;
 
-    public RuleTrialTests()
+    public RuleWatcherTests()
     {
         _machine.Rules = new RuleSet(false, [Machine.Limit(Machine.Editor, 2, minutes: 1)]);
-        _trial = new RuleTrial(_machine, _machine, _machine, _machine, _machine, new CloseForecaster(_machine), _machine.Time);
+        var forecaster = new CloseForecaster(_machine, _machine);
+        _closer = new RuleCloser(_machine, forecaster, _machine, _ => "правило", _machine.Time);
+        _watcher = new RuleWatcher(_machine, _machine, _machine, _machine, _machine, forecaster, _closer, _machine.Time);
         _machine.Focus(FocusSample.Nobody);
     }
 
-    public void Dispose() => _trial.Dispose();
+    public ValueTask DisposeAsync()
+    {
+        _watcher.Dispose();
+        return _closer.DisposeAsync();
+    }
 
     [Fact]
     public void Trigger_is_written_with_everything_needed_to_judge_it()
     {
         var told = 0;
-        _trial.Triggered += () => told++;
+        _watcher.Triggered += _ => told++;
         _machine.Run(1, Machine.Editor, 3, Old);
         _machine.Wait(TimeSpan.FromMinutes(5));
 
@@ -90,6 +97,15 @@ public sealed class RuleTrialTests : IDisposable
     }
 
     [Fact]
+    public void Warning_nobody_would_see_is_not_a_warning()
+    {
+        _machine.IsWatched = false;
+        _machine.Run(1, Machine.Editor, 3, Old);
+
+        Assert.Equal(CloseForecast.NobodyWatching, Fire());
+    }
+
+    [Fact]
     public void Unknown_focus_is_not_taken_for_an_empty_one()
     {
         _machine.Focus(FocusSample.Unknown);
@@ -131,24 +147,41 @@ public sealed class RuleTrialTests : IDisposable
     {
         _machine.Run(1, Machine.Editor, 3, Old);
         _machine.Show();
-        var first = _trial.Programs;
+        var first = _watcher.Programs;
         _machine.Time.Advance(TimeSpan.FromSeconds(1));
         _machine.Show();
-        Assert.Same(first, _trial.Programs);
+        Assert.Same(first, _watcher.Programs);
 
         _machine.Time.Advance(TimeSpan.FromSeconds(4));
         _machine.Show();
-        Assert.NotSame(first, _trial.Programs);
+        Assert.NotSame(first, _watcher.Programs);
     }
 
     [Fact]
     public void After_dispose_nothing_is_watched()
     {
-        _trial.Dispose();
+        _watcher.Dispose();
         _machine.Run(1, Machine.Editor, 3, Old);
         _machine.Wait(TimeSpan.FromMinutes(5));
 
         Assert.Empty(_machine.Log);
+    }
+
+    [Theory]
+    [InlineData(RuleReaction.Record)]
+    [InlineData(RuleReaction.Warn)]
+    public void Only_permission_to_close_closes(RuleReaction reaction)
+    {
+        // Всё остальное за закрытие: памяти нет, человек занят другим, политика не против
+        _machine.Rules = new RuleSet(true, [Machine.Limit(Machine.Editor, 2, 1, reaction: reaction)], reaction);
+        var key = _machine.Run(1, Machine.Editor, 3, Old);
+        _machine.Wait(TimeSpan.FromMinutes(5));
+        _machine.Resize(key, 6);
+        _machine.Wait(TimeSpan.FromMinutes(30));
+
+        Assert.Equal([reaction, reaction], _machine.Log.Select(x => x.Reaction));
+        Assert.All(_machine.Log, x => Assert.Equal((RuleStep.Triggered, CloseForecast.WouldClose), (x.Step, x.Close)));
+        Assert.Empty(_machine.Killed);
     }
 
     private CloseForecast Fire()

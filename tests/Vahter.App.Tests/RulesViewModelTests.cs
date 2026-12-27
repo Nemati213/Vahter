@@ -10,7 +10,7 @@ using Vahter.Core.Usage;
 
 namespace Vahter.App.Tests;
 
-public sealed class RulesViewModelTests : IDisposable
+public sealed class RulesViewModelTests : IAsyncDisposable
 {
     private const string Chat = @"C:\Apps\Chat\chat.exe";
     private const string Browser = @"C:\Apps\browser.exe";
@@ -19,20 +19,24 @@ public sealed class RulesViewModelTests : IDisposable
     private readonly ManualTime _time = new();
     private readonly QueuedUi _ui = new();
     private readonly Notice _notice = new();
-    private readonly RuleTrial _trial;
+    private readonly FakeDialogs _agreed = new(true);
     private readonly RulesViewModel _model;
+    private readonly RuleCloser _closer;
+    private readonly RuleWatcher _watcher;
 
     public RulesViewModelTests()
     {
         var rules = _platform.Rules;
-        _trial = new RuleTrial(_platform, rules, _platform, rules, rules, new CloseForecaster(rules), _time);
-        _model = new RulesViewModel(rules, rules, _trial, new NoIcons(), _notice, _ui, _time);
+        _closer = _platform.CreateCloser(_time);
+        _watcher = new RuleWatcher(_platform, rules, _platform, rules, rules, _platform.CreateForecaster(), _closer, _time);
+        _model = CreateModel(_agreed);
     }
 
-    public void Dispose()
+    public ValueTask DisposeAsync()
     {
         _model.Dispose();
-        _trial.Dispose();
+        _watcher.Dispose();
+        return _closer.DisposeAsync();
     }
 
     [Fact]
@@ -138,7 +142,7 @@ public sealed class RulesViewModelTests : IDisposable
         _ui.RunUntil(() => _model.Triggers.Count == 1);
         var row = _model.Triggers[0];
         Assert.Equal(("chat.exe", "больше 1,0 ГБ дольше 1 мин", "2,9 ГБ", Chat), (row.NameText, row.RuleText, row.CommittedText, row.PathText));
-        Assert.Equal(Strings.CloseYes, row.CloseText);
+        Assert.Equal((Strings.DoneRecorded, Strings.CloseYes), (row.DoneText, row.CloseText));
         Assert.Equal("", _model.EmptyText);
         Assert.Empty(_platform.Calls);
         Assert.False(_notice.IsOpen);
@@ -154,6 +158,65 @@ public sealed class RulesViewModelTests : IDisposable
         Assert.Equal(Enum.GetValues<CloseForecast>().Length, _model.Triggers.Select(row => row.CloseText).Distinct().Count());
         Assert.All(_model.Triggers, row => Assert.Equal("выросла на 2,5 ГБ за час", row.RuleText));
         Assert.All(_model.Triggers, row => Assert.Equal(row.NameText != "WouldClose.exe", row.CloseText.StartsWith("нет", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void Closing_starts_only_after_a_separate_yes()
+    {
+        _platform.Rules.Rules = RuleSet.Default.With(Limit(Chat, 1));
+        _model.SetShown(true);
+        Assert.Equal(RuleReaction.Record, _model.GrowthReaction);
+
+        // Предупреждать можно и без вопроса
+        _model.GrowthReaction = RuleReaction.Warn;
+        _model.Limits[0].Reaction = RuleReaction.Warn;
+        Assert.Empty(_agreed.Asked);
+
+        _model.GrowthReaction = RuleReaction.Close;
+        _model.Limits[0].Reaction = RuleReaction.Close;
+        Assert.Equal((RuleReaction.Close, RuleReaction.Close), (_platform.Rules.Rules.OnGrowth, _platform.Rules.Rules.Limits[0].Reaction));
+        Assert.Equal([Strings.AllowCloseAnyTitle, "Разрешить правилу закрывать chat.exe?"], _agreed.Asked.Select(question => question.Title));
+        Assert.All(_agreed.Asked, question => Assert.True(question.IsDangerous));
+
+        // Новые числа разрешения не отнимают, а назад к записи вопросов нет
+        Show((1, "chat.exe", Chat, 3000));
+        _model.RefreshPrograms();
+        _model.Program = _model.Programs[0];
+        _model.AddCommand.Execute(null);
+        Assert.Equal(RuleReaction.Close, _model.Limits[0].Reaction);
+        _model.Limits[0].Reaction = RuleReaction.Record;
+        Assert.Equal(RuleReaction.Record, _platform.Rules.Rules.Limits[0].Reaction);
+        Assert.Equal(2, _agreed.Asked.Count);
+    }
+
+    [Fact]
+    public void No_leaves_everything_as_it_was()
+    {
+        _platform.Rules.Rules = RuleSet.Default.With(Limit(Chat, 1));
+        using var model = CreateModel(new FakeDialogs(false));
+        model.SetShown(true);
+        var isRepainted = false;
+        model.Limits[0].PropertyChanged += (_, e) => isRepainted |= e.PropertyName == nameof(LimitRow.Reaction);
+
+        model.GrowthReaction = RuleReaction.Close;
+        model.Limits[0].Reaction = RuleReaction.Close;
+
+        Assert.Equal((RuleReaction.Record, RuleReaction.Record), (model.GrowthReaction, model.Limits[0].Reaction));
+        Assert.True(isRepainted);
+        Assert.Equal((RuleReaction.Record, RuleReaction.Record), (_platform.Rules.Rules.OnGrowth, _platform.Rules.Rules.Limits[0].Reaction));
+    }
+
+    [Fact]
+    public void Every_end_has_its_own_words()
+    {
+        foreach (var step in Enum.GetValues<RuleStep>())
+            _platform.Rules.Write(Trigger($"{step}.exe") with { Step = step, Reaction = RuleReaction.Close });
+        Open();
+
+        Assert.Equal(Enum.GetValues<RuleStep>().Length, _model.Triggers.Select(row => row.DoneText).Distinct().Count());
+
+        // Вопрос «можно ли закрыть» есть только у срабатывания
+        Assert.Equal("Triggered.exe", Assert.Single(_model.Triggers, row => row.CloseText.Length > 0).NameText);
     }
 
     [Fact]
@@ -190,6 +253,9 @@ public sealed class RulesViewModelTests : IDisposable
         _model.SetShown(true);
         _ui.RunUntil(() => _model.Triggers.Count == 1);
     }
+
+    private RulesViewModel CreateModel(IDialogs dialogs) => new(
+        _platform.Rules, _platform.Rules, _watcher, _closer, new NoIcons(), dialogs, _notice, _ui, _time);
 
     private static LimitRule Limit(string path, int minutes) =>
         new(ProgramIdentity.FromPath(path)!, 1L << 30, TimeSpan.FromMinutes(minutes), IsOn: true);
