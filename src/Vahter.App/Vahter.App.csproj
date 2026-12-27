@@ -57,6 +57,12 @@
 
   <ItemGroup>
     <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="5" />
+    <!--
+      Куча держала вдвое больше, чем занято. Теперь новый мусор собирается после 2 МБ, а память куча берёт
+      и отдаёт кусками по 1 МБ, а не по 4. Замеры: docs/research/testing.md, раздел 1
+    -->
+    <RuntimeHostConfigurationOption Include="System.GC.Gen0MaxBudget" Value="2097152" />
+    <RuntimeHostConfigurationOption Include="System.GC.RegionSize" Value="1048576" />
   </ItemGroup>
 
 </Project>

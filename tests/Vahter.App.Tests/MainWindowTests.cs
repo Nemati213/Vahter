@@ -96,6 +96,7 @@ public sealed class MainWindowTests
         CheckScrollCorner(window.ProgramList);
         ShowHistory(platform, window, model);
         FollowTheRow(platform, window, model);
+        RestWhileHidden(platform, window, model);
         platform.Show(new MonitorFrame(DateTime.UtcNow, tree, [program], new MemoryStatus(100, 50, 50, 100), MemoryPressure.None));
         WaitFor(() => model.Processes.Count == 2);
         model.Selected = model.Processes.First(row => row.Key == Tree.Key(20));
@@ -221,6 +222,46 @@ public sealed class MainWindowTests
         WaitFor(() => window.ProcessList.IsVisible);
         model.Selected = model.Processes.First(row => row.Key == Tree.Key(20));
         Settle();
+    }
+
+    /// <summary>Скрытая страница не рисуется и памяти на это не тратит, но возвращается такой, какой была.</summary>
+    private static void RestWhileHidden(FakePlatform platform, MainWindow window, MainWindowViewModel model)
+    {
+        var list = window.ProcessList;
+        model.PageIndex = 0;
+        ShowMany(90);
+        WaitFor(() => model.Processes.Count == 90);
+        model.Selected = model.Processes[45];
+        list.ScrollIntoView(model.Processes[45]);
+        Settle();
+        var scroll = Descendants(list).OfType<System.Windows.Controls.ScrollViewer>().First();
+        var offset = scroll.VerticalOffset;
+        Assert.True(offset > 0);
+        Assert.Null(VisualTreeHelper.GetParent(window.HistoryPage));
+        Assert.Null(VisualTreeHelper.GetParent(window.ProgramList));
+
+        model.PageIndex = 2;
+        Settle();
+        Assert.NotNull(VisualTreeHelper.GetParent(window.HistoryPage));
+        Assert.Null(VisualTreeHelper.GetParent(list));
+
+        // Пока страницы нет на экране, приходят и новые процессы, и новая тема
+        list.SetResourceReference(FrameworkElement.TagProperty, "Проба");
+        window.Resources["Проба"] = "новая тема";
+        ShowMany(91);
+        Settle();
+        model.PageIndex = 0;
+        WaitFor(() => model.Processes.Count == 91);
+        Settle();
+        Assert.Equal("новая тема", list.Tag);
+        Assert.Equal(91, list.Items.Count);
+        Assert.Equal(offset, scroll.VerticalOffset);
+        Assert.Same(model.Processes[45], list.SelectedItem);
+        Assert.True(((FrameworkElement)list.ItemContainerGenerator.ContainerFromIndex(45)).IsVisible);
+
+        void ShowMany(int count) => platform.Show(new MonitorFrame(
+            DateTime.UtcNow, Tree.Of(Enumerable.Range(100, count).Select(pid => (pid, 0, $"p{pid}.exe", 1000 - pid)).ToArray()), [],
+            new MemoryStatus(100, 50, 50, 100), MemoryPressure.None));
     }
 
     private static void ShowUsage(MainWindow window, MainWindowViewModel model)

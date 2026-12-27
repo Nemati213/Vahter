@@ -16,7 +16,10 @@ public sealed unsafe class NtProcessSnapshotSource : IProcessSnapshotSource, IDi
     private readonly TimeProvider _time;
     private readonly Lock _lock = new();
     private readonly Func<uint, NativeBuffer> _allocate;
-    private NativeBuffer _buffer;
+    private readonly uint _initialSize;
+
+    // Берётся при первом снимке: источников несколько, а снимает постоянно только один
+    private NativeBuffer? _buffer;
     private bool _disposed;
 
     // Имена прошлого кадра: без них каждую секунду создавались бы сотни одинаковых строк
@@ -33,7 +36,7 @@ public sealed unsafe class NtProcessSnapshotSource : IProcessSnapshotSource, IDi
         ArgumentNullException.ThrowIfNull(time);
         _time = time;
         _allocate = allocate;
-        _buffer = allocate(initialSize);
+        _initialSize = initialSize;
     }
 
     public ProcessSnapshot Capture()
@@ -56,12 +59,13 @@ public sealed unsafe class NtProcessSnapshotSource : IProcessSnapshotSource, IDi
         lock (_lock)
         {
             _disposed = true;
-            _buffer.Dispose();
+            _buffer?.Dispose();
         }
     }
 
     private uint Query()
     {
+        _buffer ??= _allocate(_initialSize);
         for (var attempt = 0; ; attempt++)
         {
             uint needed = 0;
@@ -88,7 +92,7 @@ public sealed unsafe class NtProcessSnapshotSource : IProcessSnapshotSource, IDi
         var samples = new List<ProcessSample>(_names.Count + 16);
         _nextNames.Clear();
 
-        var start = _buffer.Pointer;
+        var start = _buffer!.Pointer;
         for (uint offset = 0; ;)
         {
             if (length - offset < (uint)sizeof(SystemProcessInformation))

@@ -112,7 +112,8 @@ public sealed class NtProcessSnapshotSourceTests : IDisposable
         const uint TooSmall = 4096;
         var noMemory = false;
         using var source = new NtProcessSnapshotSource(
-            TimeProvider.System, TooSmall, size => noMemory ? throw new InsufficientMemoryException() : new NativeBuffer(size));
+            TimeProvider.System, TooSmall,
+            size => noMemory && size > TooSmall ? throw new InsufficientMemoryException() : new NativeBuffer(size));
 
         noMemory = true;
         Assert.Throws<InsufficientMemoryException>(() => source.Capture());
@@ -120,6 +121,23 @@ public sealed class NtProcessSnapshotSourceTests : IDisposable
 
         noMemory = false;
         Assert.Contains(source.Capture().Processes, p => p.Key == CurrentProcessKey.Get());
+    }
+
+    [Fact]
+    public void Idle_source_takes_no_memory()
+    {
+        var sizes = new List<uint>();
+        using var source = new NtProcessSnapshotSource(TimeProvider.System, 4 * 1024 * 1024, size =>
+        {
+            sizes.Add(size);
+            return new NativeBuffer(size);
+        });
+        Assert.Empty(sizes);
+
+        source.Capture();
+        source.Capture();
+
+        Assert.Single(sizes);
     }
 
     [Fact]
