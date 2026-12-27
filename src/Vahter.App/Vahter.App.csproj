@@ -15,6 +15,19 @@
     <TieredCompilation>false</TieredCompilation>
   </PropertyGroup>
 
+  <!--
+    Release: код Vahter и WPF-UI готовится при сборке, а не при каждом запуске, и список появляется на 0,3 с раньше.
+    Для этого SDK один раз скачивает с nuget.org пакет crossgen2 (36 МБ), в само приложение он не попадает.
+    Замеры: docs/research/testing.md, раздел 1
+  -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <!-- Папка прежняя: на неё ведёт ярлык в «Пуске» -->
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+  </PropertyGroup>
+
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
@@ -53,6 +66,11 @@
                       ExecuteAsTool="false">
       <Output TaskParameter="FilesWritten" ItemName="FileWrites" />
     </GenerateResource>
+  </Target>
+
+  <!-- SDK готовит код только при публикации, поэтому обычная сборка Release сразу публикует приложение в свою же папку -->
+  <Target Name="PutReadyCodeIntoOutput" AfterTargets="Build" Condition="'$(PublishReadyToRun)' == 'true' and '$(NoBuild)' != 'true'">
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="Publish" Properties="NoBuild=true;PublishDir=$(OutDir)" />
   </Target>
 
   <ItemGroup>

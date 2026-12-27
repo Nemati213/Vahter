@@ -65,6 +65,7 @@ dotnet run --project src/Vahter.App
 - События запуска и завершения процессов: ETW через `Microsoft.Diagnostics.Tracing.TraceEvent`.
 - История: SQLite через `Microsoft.Data.Sqlite`.
 - Тесты: xUnit v3.
+- Release готовит код приложения заранее, при сборке (ReadyToRun): запуск на 0,3 с быстрее. SDK сам скачивает для этого `crossgen2`, хозяин разрешил 27.12.2026.
 - Версии пакетов только в `Directory.Packages.props`. Пакеты `Microsoft.Extensions.*` и `Microsoft.Data.*` брать линейки 10.x.
 
 ## Устройство
