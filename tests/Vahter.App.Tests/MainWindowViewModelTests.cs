@@ -28,6 +28,53 @@ public sealed class MainWindowViewModelTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Process_resumed_by_another_program_is_not_called_frozen()
+    {
+        _platform.FrozenAtUtc = DateTime.UnixEpoch;
+        _platform.Freeze((10, "alive.exe"));
+        await using var services = Build(out var model);
+        ShowFrozen(suspendedThreads: 0);
+        Assert.True(SpinWait.SpinUntil(() => model.Processes.Count == 1, TimeSpan.FromSeconds(20)));
+        model.Selected = model.Processes[0];
+
+        Assert.Equal("Разморожен извне", model.Processes[0].StateText);
+        Assert.Equal("Заморозить", model.FreezeText);
+        Assert.False(model.SuspendRestCommand.CanExecute(null));
+
+        // Размораживать его незачем, а забывать о записи рано: его могут остановить снова
+        Assert.False(model.Leftovers.IsOpen);
+        Assert.Single(_platform.Frozen);
+    }
+
+    [Fact]
+    public async Task Half_frozen_process_can_be_frozen_completely_without_a_question()
+    {
+        _platform.FrozenAtUtc = DateTime.UnixEpoch;
+        _platform.Freeze((10, "alive.exe"));
+        await using var services = Build(out var model);
+        ShowFrozen(suspendedThreads: 1);
+        Assert.True(SpinWait.SpinUntil(() => model.Processes.Count == 1, TimeSpan.FromSeconds(20)));
+        Assert.False(model.CanSuspendRest);
+        model.Selected = model.Processes[0];
+
+        Assert.Equal("Заморожен частично", model.Processes[0].StateText);
+        Assert.Equal("Разморозить", model.FreezeText);
+        Assert.True(model.SuspendRestCommand.CanExecute(null));
+        model.PageIndex = 5;
+        Assert.False(model.CanSuspendRest);
+        model.PageIndex = 0;
+        Assert.True(model.CanSuspendRest);
+
+        await model.SuspendRestCommand.ExecuteAsync(null);
+        Assert.Contains("suspend 10 False", _platform.Calls);
+
+        ShowFrozen(suspendedThreads: 2);
+        Assert.True(SpinWait.SpinUntil(() => !model.CanSuspendRest, TimeSpan.FromSeconds(20)));
+        Assert.Equal("Заморожен", model.Processes[0].StateText);
+        Assert.Equal("Разморозить", model.FreezeText);
+    }
+
+    [Fact]
     public async Task Frozen_list_is_cleaned_at_least_once_a_minute_even_when_minimized()
     {
         await using var services = Build(out var model);
@@ -113,6 +160,9 @@ public sealed class MainWindowViewModelTests : IAsyncDisposable
 
     private void Show(MemoryPressure? pressure = null) => _platform.Show(new MonitorFrame(
         DateTime.UtcNow, Tree.Of((10, 0, "alive.exe", 10)), [], new MemoryStatus(100, 50, 50, 100), pressure ?? MemoryPressure.None));
+
+    private void ShowFrozen(int suspendedThreads) => _platform.Show(new MonitorFrame(
+        DateTime.UtcNow, Tree.Of(Tree.Frozen(10, "alive.exe", suspendedThreads)), [], new MemoryStatus(100, 50, 50, 100), MemoryPressure.None));
 
     private sealed class ImmediateUi : IUiThread
     {

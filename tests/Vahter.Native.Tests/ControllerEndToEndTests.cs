@@ -117,9 +117,13 @@ public sealed class ControllerEndToEndTests : IDisposable
     {
         using var target = TestTargetProcess.Start("--ticks");
         _controller.Suspend(target.Key, User);
+        Assert.NotEqual(FreezeState.ResumedOutside, Judge());
         using (var other = new ProcessAccess().OpenVerified(target.Key, ProcessRights.SuspendResume))
             other!.Resume();
         Assert.True(target.TicksGrow());
+
+        // Запись осталась, а процесс работает: верить надо снимку
+        Assert.Equal(FreezeState.ResumedOutside, Judge());
 
         Assert.Equal(ActionResult.Done, _controller.Suspend(target.Key, User));
         Assert.True(target.TicksStand());
@@ -127,6 +131,10 @@ public sealed class ControllerEndToEndTests : IDisposable
 
         Assert.Equal(ActionResult.Done, _controller.Resume(target.Key, User));
         Assert.True(target.TicksGrow());
+
+        // Будто снимок сделан через минуту: первые секунды после заморозки он ничего не доказывает
+        FreezeState? Judge() =>
+            OpenStore().Find(target.Key) is { } record ? record.Judge(Look(target), record.SuspendedAtUtc.AddMinutes(1)) : null;
     }
 
     [Theory]

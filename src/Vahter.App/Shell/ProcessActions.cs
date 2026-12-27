@@ -42,6 +42,11 @@ public sealed class ProcessActions(
         }
     }
 
+    /// <summary>Останавливает потоки, которые Windows добавила после заморозки. Вопроса нет: заморозить программу человек уже решил.</summary>
+    public Task SuspendRestAsync(ProcessKey key, string name) =>
+        RunAsync(key, name, Strings.SuspendDone, Strings.SuspendFailed,
+            confirmed => controller.Suspend(key, ActionInitiator.User, confirmed));
+
     public Task ResumeAsync(ProcessKey key, string name) =>
         RunAsync(key, name, Strings.ResumeDone, Strings.ResumeFailed, _ => controller.Resume(key, ActionInitiator.User));
 

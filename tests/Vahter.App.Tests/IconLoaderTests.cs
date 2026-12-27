@@ -3,6 +3,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Vahter.App.Lists;
 using Vahter.App.Shell;
+using Vahter.Core.Suspension;
 using Vahter.Core.Tree;
 
 namespace Vahter.App.Tests;
@@ -46,7 +47,7 @@ public sealed class IconLoaderTests
     {
         var ui = new QueuedUi();
         using var loader = new IconLoader(ui);
-        var data = new RowData(Tree.Key(1), "a.exe", 0, 0, false, false, false, new ProcessMetrics(), "", Program);
+        var data = new RowData(Tree.Key(1), "a.exe", 0, 0, false, false, FreezeState.None, new ProcessMetrics(), "", Program);
         var row = new ProcessRow(data.Key, loader);
         row.PropertyChanged += (_, e) =>
         {

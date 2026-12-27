@@ -6,7 +6,25 @@ namespace Vahter.Core.Suspension;
 /// <param name="ImageName">Имя, чтобы показать его после сбоя.</param>
 /// <param name="Count">Сколько приостановок поставил Vahter.</param>
 /// <param name="SuspendedAtUtc">Когда заморожен.</param>
-public sealed record SuspendedProcess(ProcessKey Key, string ImageName, int Count, DateTime SuspendedAtUtc);
+public sealed record SuspendedProcess(ProcessKey Key, string ImageName, int Count, DateTime SuspendedAtUtc)
+{
+    // Запись делается раньше самой заморозки: снимок, снятый между ними, ещё ничего не доказывает
+    private static readonly TimeSpan Settling = TimeSpan.FromSeconds(5);
+
+    /// <summary>Сверяет запись со снимком: разморозить процесс мог кто-то другой.</summary>
+    /// <param name="sample">Этот же процесс в снимке.</param>
+    /// <param name="capturedAtUtc">Когда сделан снимок.</param>
+    public FreezeState Judge(ProcessSample sample, DateTime capturedAtUtc)
+    {
+        ArgumentNullException.ThrowIfNull(sample);
+
+        if (sample.IsSuspended)
+            return FreezeState.Frozen;
+        if (sample.SuspendedThreadCount > 0)
+            return FreezeState.Partly;
+        return capturedAtUtc - SuspendedAtUtc < Settling ? FreezeState.Frozen : FreezeState.ResumedOutside;
+    }
+}
 
 /// <summary>
 /// Список замороженных на диске. Переживает падение Vahter: при следующем запуске

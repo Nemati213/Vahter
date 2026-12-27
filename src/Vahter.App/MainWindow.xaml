@@ -18,7 +18,7 @@
     <ui:FluentWindow.Resources>
         <app:IndentMarginConverter x:Key="IndentMargin" />
         <!-- Уже этого заголовок страницы и кнопки с подписями в одну строку не помещаются -->
-        <app:NarrowerThanConverter x:Key="WhenNarrow" Limit="960" />
+        <app:NarrowerThanConverter x:Key="WhenNarrow" Limit="1060" />
 
         <Style x:Key="NameCell" BasedOn="{StaticResource TextCell}" TargetType="TextBlock">
             <Style.Triggers>
@@ -360,6 +360,11 @@
                                 <ui:FontIcon FontFamily="{StaticResource SegoeFluentIcons}" FontSize="16" Glyph="&#xE769;" />
                             </ui:Button.Icon>
                         </ui:Button>
+                        <ui:Button x:Name="SuspendRestButton" Style="{StaticResource ToolButton}" Command="{Binding SuspendRestCommand}" AutomationProperties.Name="{x:Static res:Strings.SuspendRest}" Visibility="{Binding CanSuspendRest, Converter={StaticResource WhenTrue}}">
+                            <ui:Button.Icon>
+                                <ui:FontIcon FontFamily="{StaticResource SegoeFluentIcons}" FontSize="16" Glyph="&#xF8AE;" />
+                            </ui:Button.Icon>
+                        </ui:Button>
                         <ui:Button Style="{StaticResource ToolButton}" AutomationProperties.Name="{x:Static res:Strings.Priority}" Click="OnPriorityClick" IsEnabled="{Binding HasSelection}" Visibility="{Binding IsProcessesPage, Converter={StaticResource WhenTrue}}">
                             <ui:Button.Icon>
                                 <ui:FontIcon FontFamily="{StaticResource SegoeFluentIcons}" FontSize="16" Glyph="&#xEC4A;" />
@@ -450,6 +455,7 @@
                                 <MenuItem Command="{Binding KillCommand}" Header="{x:Static res:Strings.Kill}" InputGestureText="Del" />
                                 <MenuItem Command="{Binding KillTreeCommand}" Header="{x:Static res:Strings.KillTree}" InputGestureText="Shift+Del" />
                                 <MenuItem Command="{Binding ToggleFreezeCommand}" Header="{Binding FreezeText}" />
+                                <MenuItem Command="{Binding SuspendRestCommand}" Header="{x:Static res:Strings.SuspendRest}" Visibility="{Binding CanSuspendRest, Converter={StaticResource WhenTrue}}" />
                                 <MenuItem Header="{x:Static res:Strings.Priority}" ItemContainerStyle="{StaticResource PriorityItem}" ItemTemplate="{StaticResource PriorityText}" ItemsSource="{Binding Priorities}" />
                                 <MenuItem Command="{Binding ChooseCoresCommand}" Header="{x:Static res:Strings.Cores}" />
                             </ContextMenu>

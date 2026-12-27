@@ -1,5 +1,6 @@
 using Vahter.App.Shell;
 using Vahter.Core.Actions;
+using Vahter.Core.Monitoring;
 using Wpf.Ui.Controls;
 
 namespace Vahter.App.Tests;
@@ -29,6 +30,25 @@ public sealed class ExitGuardTests : IAsyncDisposable
         Assert.True(await _guard.AskAsync());
         Assert.Empty(_dialogs.ExitMessages);
         Assert.True(_guard.CanExitNow);
+    }
+
+    [Fact]
+    public async Task Process_resumed_by_another_program_is_not_a_reason_to_ask()
+    {
+        _platform.FrozenAtUtc = DateTime.UnixEpoch;
+        _platform.Freeze((5, "standing.exe"), (6, "running.exe"));
+        ShowFrame(suspendedThreads: 1);
+        Assert.False(await _guard.AskAsync());
+        Assert.Contains("running.exe", Assert.Single(_dialogs.ExitMessages), StringComparison.Ordinal);
+
+        ShowFrame(suspendedThreads: 0);
+        Assert.False(await _guard.AskAsync());
+        Assert.Contains("standing.exe", _dialogs.ExitMessages[1], StringComparison.Ordinal);
+        Assert.DoesNotContain("running.exe", _dialogs.ExitMessages[1], StringComparison.Ordinal);
+
+        // Процесса 5 в кадре нет, но он жив: о нём спросить надо
+        void ShowFrame(int suspendedThreads) => _platform.Show(new MonitorFrame(
+            DateTime.UtcNow, Tree.Of(Tree.Frozen(6, "running.exe", suspendedThreads)), [], default!, default!));
     }
 
     [Fact]

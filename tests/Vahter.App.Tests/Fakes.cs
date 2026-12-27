@@ -22,6 +22,17 @@ internal static class Tree
 {
     public static ProcessKey Key(int pid) => new(pid, 1000 + pid);
 
+    /// <summary>Процесс из двух потоков, из них стоят <paramref name="suspendedThreads"/>.</summary>
+    public static ProcessSample Frozen(int pid, string name, int suspendedThreads) => new()
+    {
+        Key = Key(pid),
+        ParentPid = 0,
+        ImageName = name,
+        ThreadCount = 2,
+        SuspendedThreadCount = suspendedThreads,
+        IsSuspended = suspendedThreads == 2,
+    };
+
     public static ProcessTree Of(ProcessSample sample)
     {
         var node = NewNode(sample, new ProcessMetrics(0, 0, 0, 0, HasRates: true));
@@ -324,6 +335,9 @@ internal sealed class FakePlatform
 
     public List<SuspendedProcess> Frozen { get; } = [];
 
+    /// <summary>Когда заморожены те, кого заморозит <see cref="Freeze"/>. Обычно позже любого кадра: кадр записи не противоречит.</summary>
+    public DateTime FrozenAtUtc { get; set; } = DateTime.MaxValue;
+
     public Dictionary<ProcessKey, ActionResult> ResumeAnswers { get; } = [];
 
     public ProcessRights AskedRights { get; private set; }
@@ -408,7 +422,11 @@ internal sealed class FakePlatform
             item.Key, item.ImageName, item.Verdict.Allowed ? ActionResult.Done : ActionResult.Refused(item.Verdict.Reason)))]);
     }
 
-    public ActionResult Suspend(ProcessKey key, ActionInitiator by, bool confirmed = false) => Answer;
+    public ActionResult Suspend(ProcessKey key, ActionInitiator by, bool confirmed = false)
+    {
+        Calls.Add($"suspend {key.Pid} {confirmed}");
+        return Answer;
+    }
 
     public ActionResult Resume(ProcessKey key, ActionInitiator by)
     {
@@ -453,7 +471,7 @@ internal sealed class FakePlatform
     {
         foreach (var (pid, name) in processes)
         {
-            Frozen.Add(new SuspendedProcess(Tree.Key(pid), name, 1, DateTime.UnixEpoch));
+            Frozen.Add(new SuspendedProcess(Tree.Key(pid), name, 1, FrozenAtUtc));
             Alive[Tree.Key(pid)] = new FakeProcess(Tree.Key(pid));
         }
     }

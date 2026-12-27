@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Globalization;
 using Vahter.App.Resources;
 using Vahter.Core.Processes;
+using Vahter.Core.Suspension;
 using Vahter.Core.Tree;
 
 namespace Vahter.App.Lists;
@@ -16,7 +17,7 @@ public sealed record RowData(
     int Descendants,
     bool IsExpanded,
     bool IsContext,
-    bool IsFrozen,
+    FreezeState Freeze,
     ProcessMetrics Metrics,
     string State,
     string? Path);
@@ -31,7 +32,7 @@ public sealed record TreeQuery(string Search, SortOrder Sort, ImmutableHashSet<P
 /// Превращает дерево в плоский список видимых строк: раскрытие, поиск, порядок.
 /// Работает вне потока интерфейса, из одного потока за раз.
 /// </summary>
-public sealed class ProcessTreeLayout(Func<ProcessKey, string?> pathOf, Func<ProcessKey, bool> isFrozenByUs)
+public sealed class ProcessTreeLayout(Func<ProcessKey, string?> pathOf, Func<ProcessKey, FreezeState> freezeOf)
 {
     private readonly SmoothedLoad<ProcessKey> _smoothed = new();
     private Dictionary<ProcessKey, int> _places = [];
@@ -102,7 +103,7 @@ public sealed class ProcessTreeLayout(Func<ProcessKey, string?> pathOf, Func<Pro
                 node.SubtreeCount - 1,
                 expanded,
                 searching && !Matches(node),
-                isFrozenByUs(node.Key),
+                freezeOf(node.Key),
                 expanded ? node.Own : node.Subtree,
                 StateOf(node),
                 pathOf(node.Key)));
@@ -139,18 +140,15 @@ public sealed class ProcessTreeLayout(Func<ProcessKey, string?> pathOf, Func<Pro
         return result != 0 ? result : a.Key.CreateTime.CompareTo(b.Key.CreateTime);
     }
 
-    /// <summary>
-    /// Windows может добавить поток в уже замороженный процесс, и этот поток работает.
-    /// Приостановленных потоков нет совсем: снимок сделан ещё до заморозки, верить надо своему списку.
-    /// </summary>
-    private static string FrozenState(ProcessSample sample) =>
-        sample is { IsSuspended: false, SuspendedThreadCount: > 0 } ? Strings.StateFrozenPartly : Strings.StateFrozen;
-
     private string StateOf(ProcessNode node)
     {
-        var state = isFrozenByUs(node.Key) ? FrozenState(node.Sample)
-            : node.Sample.IsSuspended ? Strings.StateSuspended
-            : "";
+        var state = freezeOf(node.Key) switch
+        {
+            FreezeState.Frozen => Strings.StateFrozen,
+            FreezeState.Partly => Strings.StateFrozenPartly,
+            FreezeState.ResumedOutside => Strings.StateResumedOutside,
+            _ => node.Sample.IsSuspended ? Strings.StateSuspended : "",
+        };
         if (node.ParentState != ParentState.Exited)
             return state;
         return state.Length == 0 ? Strings.StateOrphan : $"{state}, {Strings.StateOrphan}";

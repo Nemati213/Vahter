@@ -1,5 +1,6 @@
 using Vahter.Core.Memory;
 using Vahter.Core.Programs;
+using Vahter.Core.Suspension;
 using Vahter.Core.Tree;
 
 namespace Vahter.Core.Monitoring;
@@ -10,7 +11,15 @@ public sealed record MonitorFrame(
     ProcessTree Tree,
     IReadOnlyList<ProgramSummary> Programs,
     MemoryStatus Memory,
-    MemoryPressure Pressure);
+    MemoryPressure Pressure)
+{
+    /// <summary>Что с замороженным сейчас. Кого в кадре нет, о том верим записи: забыть о стоящем процессе хуже, чем спросить лишний раз.</summary>
+    public FreezeState Judge(SuspendedProcess process)
+    {
+        ArgumentNullException.ThrowIfNull(process);
+        return Tree.TryGet(process.Key, out var node) ? process.Judge(node.Sample, CapturedAtUtc) : FreezeState.Frozen;
+    }
+}
 
 /// <summary>
 /// Раз в промежуток собирает кадр в своём потоке, не в потоке интерфейса.

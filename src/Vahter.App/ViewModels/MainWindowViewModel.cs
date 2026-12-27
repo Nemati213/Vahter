@@ -51,7 +51,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     // Пишет поток интерфейса, читает фоновая сборка кадра. Каждое поле подменяется целиком
     private volatile MonitorFrame? _frame;
     private volatile TreeQuery _query = TreeQuery.Default;
-    private volatile ImmutableHashSet<ProcessKey> _frozen = [];
+    private volatile IReadOnlyDictionary<ProcessKey, FreezeState> _frozen = ImmutableDictionary<ProcessKey, FreezeState>.Empty;
     private volatile bool _isActive = true;
     private volatile int _shownPage;
     private long _holdUntil;
@@ -100,7 +100,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         Settings = settings;
         Notice = notice;
         Memory = new MemoryViewModel(time);
-        _layout = new ProcessTreeLayout(PathOf, key => _frozen.Contains(key));
+        _layout = new ProcessTreeLayout(PathOf, key => _frozen.GetValueOrDefault(key));
         _programLayout = new ProgramLayout(PathOf);
         _processes = new(data => data.Key, key => new ProcessRow(key, icons));
         _programs = new(data => data.Program.Id, id => new ProgramRow(id, icons));
@@ -197,6 +197,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     public partial string FreezeText { get; private set; } = Strings.Suspend;
+
+    /// <summary>Выбран процесс, замороженный частично.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SuspendRestCommand))]
+    public partial bool CanSuspendRest { get; private set; }
 
     public void Start() => _monitor.Start(ActiveInterval);
 
@@ -313,6 +318,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         var row => _actions.SuspendAsync(row.Key, row.ImageName),
     };
 
+    [RelayCommand(CanExecute = nameof(CanSuspendRest))]
+    private Task SuspendRestAsync() =>
+        Selected is { } row ? _actions.SuspendRestAsync(row.Key, row.ImageName) : Task.CompletedTask;
+
     [RelayCommand(CanExecute = nameof(HasProcess))]
     private Task ChooseCoresAsync() =>
         Selected is { } row ? _actions.ChooseCoresAsync(row.Key, row.ImageName) : Task.CompletedTask;
@@ -380,6 +389,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         _shownPage = value;
         ShowOtherPages();
+        ShowFreeze();
         KillCommand.NotifyCanExecuteChanged();
         KillTreeCommand.NotifyCanExecuteChanged();
         ToggleFreezeCommand.NotifyCanExecuteChanged();
@@ -406,7 +416,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _isRevealing = false;
         }
 
-        FreezeText = value is { IsFrozen: true } ? Strings.Resume : Strings.Suspend;
+        ShowFreeze();
     }
 
     partial void OnSelectedProgramChanged(ProgramRow? value)
@@ -416,6 +426,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _selectedProgramId = value?.Key;
             _isRevealing = false;
         }
+    }
+
+    /// <summary>Кнопки заморозки говорят о выбранном процессе, а он меняется и сам: в него добавился поток, его разморозили.</summary>
+    private void ShowFreeze()
+    {
+        FreezeText = Selected is { IsFrozen: true } ? Strings.Resume : Strings.Suspend;
+        CanSuspendRest = HasProcess() && Selected is { Freeze: FreezeState.Partly };
     }
 
     private void Reveal(ProcessRow row)
@@ -471,7 +488,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (HasNoList(page))
             return new ScreenFrame(frame, _query, null, null);
 
-        _frozen = [.. _suspended.GetAll().Select(process => process.Key)];
+        _frozen = _suspended.GetAll().ToDictionary(process => process.Key, frame.Judge);
         var query = _query with { HoldOrder = Environment.TickCount64 < Interlocked.Read(ref _holdUntil) };
         if (page != ProgramsPage)
             return new ScreenFrame(frame, query, _layout.Build(frame.Tree, query), null);
@@ -486,7 +503,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (!_hasStarted)
         {
             _hasStarted = true;
-            OfferLeftovers();
+            OfferLeftovers(frame.Source);
         }
 
         if (_isCaptureFailing && !ReferenceEquals(frame.Source, _lastGoodFrame))
@@ -508,7 +525,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _processes.Apply(frame.Processes);
             var isReturning = Selected is null;
             Selected = _selectedKey is { } key ? _processes.Find(key) : null;
-            FreezeText = Selected is { IsFrozen: true } ? Strings.Resume : Strings.Suspend;
+            ShowFreeze();
             EmptyText = Processes.Count > 0 ? "" : Format.Text(Strings.SearchEmpty, frame.Query.Search);
             RevealSelected(Selected, isReturning, isFresh);
         }
@@ -539,9 +556,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Vahter упал или был закрыт, а процессы так и стоят.</summary>
-    private void OfferLeftovers()
+    private void OfferLeftovers(MonitorFrame frame)
     {
-        _leftovers = [.. _suspended.GetAll().Where(process => _tree.Contains(process.Key))];
+        _leftovers = [.. _suspended.GetAll().Where(process =>
+            _tree.Contains(process.Key) && frame.Judge(process) != FreezeState.ResumedOutside)];
         if (_leftovers.Count > 0)
         {
             Leftovers.Show(InfoBarSeverity.Warning,

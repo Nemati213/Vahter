@@ -89,6 +89,9 @@ public sealed class MainWindowTests
         window.UpdateLayout();
 
         CheckNamesAndWidths(window);
+        FreezeTheRest(platform, window, model, program);
+        platform.Show(new MonitorFrame(DateTime.UtcNow, tree, [program], new MemoryStatus(100, 50, 50, 100), MemoryPressure.None));
+        WaitFor(() => model.Selected?.Key == Tree.Key(20) && model.Processes.Count == 2);
         CheckScrollCorner(window.ProcessList);
         CheckScrollCorner(window.ProgramList);
         ShowHistory(platform, window, model);
@@ -135,7 +138,7 @@ public sealed class MainWindowTests
         Assert.True(search.ExtentHeight > 0 && search.ViewportHeight >= search.ExtentHeight - 0.5,
             $"Поиск: строке нужно {search.ExtentHeight}, а места {search.ViewportHeight}");
 
-        foreach (var width in new[] { 720.0, 959, 960, 1200 })
+        foreach (var width in new[] { 720.0, 1059, 1060, 1200 })
         {
             window.Width = width;
             Settle();
@@ -146,6 +149,32 @@ public sealed class MainWindowTests
             Assert.True(title.ActualWidth >= natural.DesiredSize.Width - 1, $"{width}: заголовок обрезан");
             Assert.True(window.Toolbar.ActualHeight < 48, $"{width}: кнопки в два ряда");
         }
+    }
+
+    /// <summary>У частично замороженного на одну кнопку больше, и она помещается рядом с остальными.</summary>
+    private static void FreezeTheRest(FakePlatform platform, MainWindow window, MainWindowViewModel model, ProgramSummary program)
+    {
+        Assert.False(window.SuspendRestButton.IsVisible);
+        platform.FrozenAtUtc = DateTime.UnixEpoch;
+        platform.Freeze((20, "chrome.exe"));
+        platform.Show(new MonitorFrame(DateTime.UtcNow, Tree.Of(Tree.Frozen(20, "chrome.exe", suspendedThreads: 1)), [program],
+            new MemoryStatus(100, 50, 50, 100), MemoryPressure.None));
+        WaitFor(() => window.SuspendRestButton.IsVisible);
+        CheckNamesAndWidths(window);
+
+        var column = ((System.Windows.Controls.GridView)window.ProcessList.View).Columns[6];
+        foreach (var text in new[] { Strings.StateFrozenPartly, Strings.StateResumedOutside })
+        {
+            var natural = new System.Windows.Controls.TextBlock { Text = text, FontSize = 14, FontFamily = window.FontFamily };
+            natural.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            Assert.True(natural.DesiredSize.Width + 12 <= column.Width, $"{text}: {natural.DesiredSize.Width} в {column.Width}");
+        }
+
+        ((IInvokeProvider)new ButtonAutomationPeer(window.SuspendRestButton)).Invoke();
+        WaitFor(() => platform.Calls.Contains("suspend 20 False"));
+        platform.Frozen.Clear();
+        platform.Alive.Clear();
+        platform.FrozenAtUtc = DateTime.MaxValue;
     }
 
     private static void ShowHistory(FakePlatform platform, MainWindow window, MainWindowViewModel model)

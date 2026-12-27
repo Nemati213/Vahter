@@ -1,6 +1,7 @@
 using System.Collections.Specialized;
 using Vahter.App.Lists;
 using Vahter.Core.Processes;
+using Vahter.Core.Suspension;
 using Vahter.Core.Tree;
 
 namespace Vahter.App.Tests;
@@ -61,14 +62,14 @@ public sealed class ListTests
     }
 
     [Theory]
-    [InlineData(true, 9, 9, "Заморожен")]
-    [InlineData(true, 9, 10, "Заморожен частично")]
-    // Снимок сделан до заморозки
-    [InlineData(true, 0, 9, "Заморожен")]
-    [InlineData(false, 9, 9, "Приостановлен")]
+    [InlineData(FreezeState.Frozen, 9, 9, "Заморожен", true)]
+    [InlineData(FreezeState.Partly, 9, 10, "Заморожен частично", true)]
+    // Размораживать нечего, поэтому кнопка снова «Заморозить»
+    [InlineData(FreezeState.ResumedOutside, 0, 9, "Разморожен извне", false)]
+    [InlineData(FreezeState.None, 9, 9, "Приостановлен", false)]
     // Несколько стоящих потоков бывает и у обычных программ
-    [InlineData(false, 9, 10, "")]
-    public void Frozen_process_with_a_working_thread_is_not_called_frozen(bool isFrozenByUs, int suspended, int threads, string expected)
+    [InlineData(FreezeState.None, 9, 10, "", false)]
+    public void Row_says_what_is_really_with_the_frozen_process(FreezeState freeze, int suspended, int threads, string expected, bool canResume)
     {
         var tree = Tree.Of(new ProcessSample
         {
@@ -80,12 +81,12 @@ public sealed class ListTests
             IsSuspended = suspended == threads,
         });
 
-        var row = Assert.Single(new ProcessTreeLayout(_ => null, _ => isFrozenByUs).Build(tree, ByName));
+        var data = Assert.Single(new ProcessTreeLayout(_ => null, _ => freeze).Build(tree, ByName));
+        var row = new ProcessRow(data.Key, new NoIcons());
+        row.Update(data);
 
-        Assert.Equal(expected, row.State);
-
-        // Кнопка у частично замороженного та же: «Разморозить»
-        Assert.Equal(isFrozenByUs, row.IsFrozen);
+        Assert.Equal(expected, row.StateText);
+        Assert.Equal(canResume, row.IsFrozen);
     }
 
     [Fact]
@@ -128,8 +129,8 @@ public sealed class ListTests
         Assert.Equal("21 процесс", Format.Processes(21));
     }
 
-    private static ProcessTreeLayout Layout() => new(key => $@"C:\Apps\{key.Pid}", _ => false);
+    private static ProcessTreeLayout Layout() => new(key => $@"C:\Apps\{key.Pid}", _ => FreezeState.None);
 
     private static RowData Row(int pid) =>
-        new(Tree.Key(pid), "a.exe", 0, 0, false, false, false, new ProcessMetrics(0, 0, 1048576, 1048576, true), "", null);
+        new(Tree.Key(pid), "a.exe", 0, 0, false, false, FreezeState.None, new ProcessMetrics(0, 0, 1048576, 1048576, true), "", null);
 }

@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using Vahter.App.Resources;
 using Vahter.Core.Processes;
 using Vahter.Core.Programs;
+using Vahter.Core.Suspension;
 using Vahter.Core.Tree;
 
 namespace Vahter.App.Lists;
@@ -98,7 +99,10 @@ public sealed class ProcessRow(ProcessKey key, IIconLoader icons) : MetricsRow(i
 
     public int Level { get; private set; }
 
-    public bool IsFrozen { get; private set; }
+    public FreezeState Freeze { get; private set; }
+
+    /// <summary>Есть что размораживать.</summary>
+    public bool IsFrozen => Freeze is FreezeState.Frozen or FreezeState.Partly;
 
     public double Indent { get; private set => SetProperty(ref field, value); }
 
@@ -117,7 +121,7 @@ public sealed class ProcessRow(ProcessKey key, IIconLoader icons) : MetricsRow(i
     {
         ImageName = data.Name;
         Level = data.Level;
-        IsFrozen = data.IsFrozen;
+        Freeze = data.Freeze;
         Path = data.Path;
 
         var isFolded = data.Descendants > 0 && !data.IsExpanded;

@@ -6,7 +6,7 @@ using Wpf.Ui.Controls;
 
 namespace Vahter.App.Shell;
 
-/// <summary>Перед выходом спрашивает про тех, кого Vahter заморозил и кто ещё жив. Вызывать из потока интерфейса.</summary>
+/// <summary>Перед выходом спрашивает про тех, кого Vahter заморозил и кто до сих пор стоит. Вызывать из потока интерфейса.</summary>
 public sealed class ExitGuard(
     ISuspendedProcessStore suspended,
     IProcessAccess access,
@@ -50,7 +50,7 @@ public sealed class ExitGuard(
 
     private async Task<bool> DecideAsync()
     {
-        var frozen = await Task.Run(() => suspended.GetAll().Where(IsAlive).ToList());
+        var frozen = await Task.Run(() => suspended.GetAll().Where(process => IsStanding(process) && IsAlive(process)).ToList());
         if (frozen.Count == 0)
             return true;
 
@@ -77,6 +77,8 @@ public sealed class ExitGuard(
         var names = string.Join(", ", processes.Take(MaxNames).Select(process => process.ImageName));
         return processes.Count <= MaxNames ? names : Format.Text(Strings.NamesAndMore, names, processes.Count - MaxNames);
     }
+
+    private bool IsStanding(SuspendedProcess process) => monitor.LastFrame?.Judge(process) != FreezeState.ResumedOutside;
 
     private bool IsAlive(SuspendedProcess process)
     {
