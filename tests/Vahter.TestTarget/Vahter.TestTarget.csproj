@@ -4,8 +4,12 @@
     <OutputType>Exe</OutputType>
     <!-- Подопытных бывает много сразу, каждый должен быть лёгким -->
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
-    <!-- Для pool-wait: потоки в этот пул добавляет ядро, даже когда процесс заморожен. Пул .NET стоит вместе с ним -->
-    <UseWindowsThreadPool>true</UseWindowsThreadPool>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Для pool-wait. В готовый exe пакет ничего не добавляет -->
+    <PackageReference Include="Microsoft.Windows.CsWin32" PrivateAssets="all" />
+  </ItemGroup>
 
 </Project>

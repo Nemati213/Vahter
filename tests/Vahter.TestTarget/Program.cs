@@ -1,5 +1,11 @@
+using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text;
+using Windows.Win32;
+using Windows.Win32.Foundation;
+using Windows.Win32.System.Threading;
 
 namespace Vahter.TestTarget;
 
@@ -8,7 +14,7 @@ internal static class Program
     private const int TickMilliseconds = 50;
 
     private static byte[]? _memory;
-    private static RegisteredWaitHandle? _poolWait;
+    private static EventWaitHandle? _poolSignal;
 
     private static int Main(string[] args)
     {
@@ -36,7 +42,7 @@ internal static class Program
         if (options.Depth > 0 && !StartChildren(options))
             return 3;
         if (options.PoolWait is { } name)
-            _poolWait = WaitInPool(name);
+            WaitInPool(name);
 
         Console.WriteLine($"READY pid={Environment.ProcessId}");
 
@@ -45,7 +51,7 @@ internal static class Program
 
         Thread.Sleep(Timeout.Infinite);
         GC.KeepAlive(_memory);
-        GC.KeepAlive(_poolWait);
+        GC.KeepAlive(_poolSignal);
         return 0;
     }
 
@@ -65,8 +71,37 @@ internal static class Program
         return memory;
     }
 
-    private static RegisteredWaitHandle WaitInPool(string name) => ThreadPool.RegisterWaitForSingleObject(
-        EventWaitHandle.OpenExisting(name), static (_, _) => { }, null, Timeout.Infinite, executeOnlyOnce: false);
+    /// <summary>
+    /// Ждёт событие в своём пуле потоков Windows, а не в общем пуле процесса. Общий Windows иногда будит сама, и в нём
+    /// остаётся свободный поток. Заморозка застаёт его вместе со всеми, но Windows на него рассчитывает и новый не заводит.
+    /// </summary>
+    private static unsafe void WaitInPool(string name)
+    {
+        _poolSignal = EventWaitHandle.OpenExisting(name);
+
+        var pool = PInvoke.CreateThreadpool();
+        if (pool == default)
+            throw new Win32Exception();
+
+        // То же делают InitializeThreadpoolEnvironment и SetThreadpoolCallbackPool: в Windows это не функции, а код из winnt.h
+        var environment = new TP_CALLBACK_ENVIRON_V3
+        {
+            Version = 3,
+            Pool = pool,
+            CallbackPriority = TP_CALLBACK_PRIORITY.TP_CALLBACK_PRIORITY_NORMAL,
+            Size = (uint)sizeof(TP_CALLBACK_ENVIRON_V3),
+        };
+        var wait = PInvoke.CreateThreadpoolWait(&OnPoolSignal, null, &environment);
+        if (wait == default)
+            throw new Win32Exception();
+
+        PInvoke.SetThreadpoolWait(wait, (HANDLE)_poolSignal.SafeWaitHandle.DangerousGetHandle(), null);
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+    private static unsafe void OnPoolSignal(PTP_CALLBACK_INSTANCE instance, void* context, PTP_WAIT wait, uint result)
+    {
+    }
 
     private static void BurnCore()
     {
