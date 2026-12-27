@@ -68,6 +68,39 @@ internal sealed class VerifiedProcess(ProcessKey key, SafeProcessHandle? handle)
         return FromWin32(h, PInvoke.SetProcessAffinityMask(h, (nuint)mask));
     });
 
+    public ActionResult SetSpeed(SpeedMode mode) => Act(h =>
+    {
+        if (!Enum.IsDefined(mode))
+            return ActionResult.Failed((int)WIN32_ERROR.ERROR_INVALID_PARAMETER);
+
+        // Первая маска говорит, что решает не Windows, вторая, что именно решено
+        var state = new PROCESS_POWER_THROTTLING_STATE
+        {
+            Version = PInvoke.PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+            ControlMask = mode == SpeedMode.Auto ? 0 : PInvoke.PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
+            StateMask = mode == SpeedMode.Eco ? PInvoke.PROCESS_POWER_THROTTLING_EXECUTION_SPEED : 0,
+        };
+        return FromWin32(h, PInvoke.SetProcessInformation(
+            h, PROCESS_INFORMATION_CLASS.ProcessPowerThrottling, MemoryMarshal.AsBytes(new ReadOnlySpan<PROCESS_POWER_THROTTLING_STATE>(in state))));
+    });
+
+    public SpeedMode? GetSpeed()
+    {
+        if (handle is null || ProcessHandles.HasExited(handle))
+            return null;
+
+        var state = new PROCESS_POWER_THROTTLING_STATE { Version = PInvoke.PROCESS_POWER_THROTTLING_CURRENT_VERSION };
+        if (!PInvoke.GetProcessInformation(
+            handle, PROCESS_INFORMATION_CLASS.ProcessPowerThrottling, MemoryMarshal.AsBytes(new Span<PROCESS_POWER_THROTTLING_STATE>(ref state))))
+        {
+            return null;
+        }
+
+        return (state.ControlMask & PInvoke.PROCESS_POWER_THROTTLING_EXECUTION_SPEED) == 0 ? SpeedMode.Auto
+            : (state.StateMask & PInvoke.PROCESS_POWER_THROTTLING_EXECUTION_SPEED) == 0 ? SpeedMode.Full
+            : SpeedMode.Eco;
+    }
+
     public ProcessPriority? GetPriority()
     {
         if (handle is null || ProcessHandles.HasExited(handle))

@@ -76,5 +76,5 @@ public sealed class CloseForecaster(IProtectionPolicy policy, IScreenAttention a
         return members;
     }
 
-    private static HashSet<ProcessKey> AllRoots(MonitorFrame frame) => frame.Programs.SelectMany(x => x.Roots).ToHashSet();
+    internal static HashSet<ProcessKey> AllRoots(MonitorFrame frame) => frame.Programs.SelectMany(x => x.Roots).ToHashSet();
 }

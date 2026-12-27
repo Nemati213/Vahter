@@ -7,6 +7,10 @@ public interface IRuleStore
 
     /// <returns>false, если записать не вышло. Тогда действуют прежние правила.</returns>
     bool TrySet(RuleSet rules);
+
+    /// <summary>Правка поверх того, что записано сейчас: чужая правка из другого потока не потеряется.</summary>
+    /// <returns>false, если записать не вышло. Тогда действуют прежние правила.</returns>
+    bool TryUpdate(Func<RuleSet, RuleSet> change);
 }
 
 /// <summary>Что сработало и чем кончилось. Можно вызывать из любого потока.</summary>

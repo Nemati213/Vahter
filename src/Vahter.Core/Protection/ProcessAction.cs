@@ -8,4 +8,5 @@ public enum ProcessAction
     Resume,
     SetPriority,
     SetAffinity,
+    SetSpeed,
 }

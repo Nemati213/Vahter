@@ -110,6 +110,10 @@ public sealed class ServiceAssistedController(
         return IsDenied(result) ? Ask(new SetAffinityRequest(1, key, mask, confirmed)) ?? result : result;
     }
 
+    /// <summary>Канал к службе такой команды не знает, поэтому ответ «нет прав» окончательный.</summary>
+    public ActionResult SetSpeed(ProcessKey key, SpeedMode mode, ActionInitiator by, bool confirmed = false) =>
+        own.SetSpeed(key, mode, by, confirmed);
+
     private static bool IsDenied(ActionResult result) => result.Outcome == ActionOutcome.AccessDenied;
 
     /// <summary>null, если служба не ответила или не взялась.</summary>

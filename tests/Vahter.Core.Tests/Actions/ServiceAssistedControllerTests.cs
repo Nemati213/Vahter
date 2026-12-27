@@ -168,6 +168,14 @@ public sealed class ServiceAssistedControllerTests : IAsyncDisposable
     }
 
     [Fact]
+    public void Service_is_not_asked_about_the_speed()
+    {
+        // Канал такой команды не знает, а менять его без спроса нельзя
+        Assert.Equal(ActionResult.AccessDenied, _controller.SetSpeed(Key, SpeedMode.Eco, ActionInitiator.User));
+        Assert.Empty(_service.Asked);
+    }
+
+    [Fact]
     public void Console_window_that_went_after_the_branch_is_not_left()
     {
         // conhost пропадает сам, но только вслед за последней программой в своей консоли, а её закрыла служба
@@ -220,6 +228,8 @@ public sealed class ServiceAssistedControllerTests : IAsyncDisposable
         public ActionResult SetPriority(ProcessKey key, ProcessPriority priority, ActionInitiator by, bool confirmed = false) => Answer;
 
         public ActionResult SetAffinity(ProcessKey key, ulong mask, ActionInitiator by, bool confirmed = false) => Answer;
+
+        public ActionResult SetSpeed(ProcessKey key, SpeedMode mode, ActionInitiator by, bool confirmed = false) => Answer;
     }
 
     private sealed class FakeService : IServiceClient

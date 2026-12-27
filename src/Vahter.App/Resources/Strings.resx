@@ -111,6 +111,39 @@
   <data name="ShowInTree" xml:space="preserve">
     <value>Показать в процессах</value>
   </data>
+  <data name="Eco" xml:space="preserve">
+    <value>экономичный режим</value>
+  </data>
+  <data name="EcoMode" xml:space="preserve">
+    <value>Экономичный режим</value>
+  </data>
+  <data name="EcoAbout" xml:space="preserve">
+    <value>Для долгой работы, которую вы не ждёте. Программа и всё, что она запустит, тратит меньше энергии, но работает медленнее, бывает и в 3 раза. Для игр и созвонов не подходит</value>
+  </data>
+  <data name="EcoOn" xml:space="preserve">
+    <value>{0}: экономичный режим включён. Программа работает медленнее, бывает и в 3 раза, зато тратит меньше энергии. Всё, что она запустит, Vahter переключит сам</value>
+  </data>
+  <data name="EcoOnOneRun" xml:space="preserve">
+    <value>{0}: экономичный режим включён до конца этого запуска, работать будет медленнее, бывает и в 3 раза. Под таким именем работают разные программы, поэтому следующему запуску его надо включить заново</value>
+  </data>
+  <data name="EcoOnPartly" xml:space="preserve">
+    <value>{0}: экономичный режим включён, но не всем её процессам. Не вышло переключить: {1}</value>
+  </data>
+  <data name="EcoOff" xml:space="preserve">
+    <value>{0}: экономичный режим выключен</value>
+  </data>
+  <data name="EcoOffPartly" xml:space="preserve">
+    <value>{0}: не всем процессам удалось вернуть обычный режим. Они вернутся к нему, когда программа закроется и откроется снова</value>
+  </data>
+  <data name="EcoFailed" xml:space="preserve">
+    <value>{0}: Windows не дала включить экономичный режим</value>
+  </data>
+  <data name="EcoDenied" xml:space="preserve">
+    <value>{0}: нужны права администратора. Менять режим таким программам Vahter не умеет</value>
+  </data>
+  <data name="RuleEco" xml:space="preserve">
+    <value>Экономичный режим: {0}</value>
+  </data>
   <data name="Show" xml:space="preserve">
     <value>Показать</value>
   </data>

@@ -101,6 +101,11 @@ public sealed class MainWindowTests
         WaitFor(() => model.Processes.Count == 2);
         model.Selected = model.Processes.First(row => row.Key == Tree.Key(20));
 
+        TurnEco(platform, window, model);
+        model.PageIndex = 0;
+        WaitFor(() => window.ProcessList.IsVisible && model.Processes.Count == 2);
+        model.Selected = model.Processes.First(row => row.Key == Tree.Key(20));
+
         ConfirmKill(platform, window, model);
         ChooseCores(platform, window, model);
         WarnBeforeClosing(window, (CloseWarningView)services.GetRequiredService<ICloseWarningView>());
@@ -176,6 +181,36 @@ public sealed class MainWindowTests
         platform.Frozen.Clear();
         platform.Alive.Clear();
         platform.FrozenAtUtc = DateTime.MaxValue;
+    }
+
+    /// <summary>Флажок виден только у программ, помещается рядом с кнопками и показывает то, что вышло.</summary>
+    private static void TurnEco(FakePlatform platform, MainWindow window, MainWindowViewModel model)
+    {
+        Assert.False(window.EcoBox.IsVisible);
+        model.PageIndex = 1;
+        WaitFor(() => window.EcoBox.IsVisible && model.Programs.Count == 1);
+        model.SelectedProgram = null;
+        Assert.False(window.EcoBox.IsEnabled);
+        model.SelectedProgram = model.Programs[0];
+        Assert.True(window.EcoBox.IsEnabled);
+        CheckNamesAndWidths(window);
+
+        window.EcoBox.IsChecked = true;
+        WaitFor(() => model.Programs[0].IsEco);
+        Settle();
+        Assert.True(window.EcoBox.IsChecked);
+        Assert.Contains("speed 20 Eco", platform.Calls);
+        window.EcoBox.IsChecked = false;
+        WaitFor(() => !model.Programs[0].IsEco);
+        Assert.Contains("speed 20 Auto", platform.Calls);
+
+        // Пока Windows думает, флажок стоит там, куда его поставил человек, а после отказа возвращается
+        platform.SpeedAnswers[Tree.Key(20)] = ActionResult.Refused(RefusalReason.Critical);
+        window.EcoBox.IsChecked = true;
+        Assert.True(window.EcoBox.IsChecked);
+        WaitFor(() => window.EcoBox.IsChecked == false);
+        Assert.Empty(platform.Rules.Rules.EcoPrograms);
+        platform.SpeedAnswers.Clear();
     }
 
     private static void ShowHistory(FakePlatform platform, MainWindow window, MainWindowViewModel model)

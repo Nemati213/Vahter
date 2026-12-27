@@ -392,6 +392,17 @@
                                 <ui:FontIcon FontFamily="{StaticResource SegoeFluentIcons}" FontSize="16" Glyph="&#xE8FD;" />
                             </ui:Button.Icon>
                         </ui:Button>
+                        <CheckBox x:Name="EcoBox"
+                                  Margin="12,0,0,0"
+                                  Padding="0,5,8,6"
+                                  Content="{x:Static res:Strings.EcoMode}"
+                                  Cursor="Arrow"
+                                  IsChecked="{Binding IsEco}"
+                                  IsEnabled="{Binding HasSelectedProgram}"
+                                  Style="{StaticResource DefaultCheckBoxStyle}"
+                                  ToolTip="{x:Static res:Strings.EcoAbout}"
+                                  ToolTipService.ShowOnDisabled="True"
+                                  Visibility="{Binding IsProgramsPage, Converter={StaticResource WhenTrue}}" />
                     </WrapPanel>
                 </DockPanel>
 
@@ -580,6 +591,7 @@
                                 <ContextMenu Closed="OnMenuClosed" Opened="OnMenuOpened">
                                     <MenuItem Command="{Binding KillTreeCommand}" Header="{x:Static res:Strings.Kill}" InputGestureText="Del" />
                                     <MenuItem Command="{Binding ShowInTreeCommand}" Header="{x:Static res:Strings.ShowInTree}" />
+                                    <MenuItem Header="{x:Static res:Strings.EcoMode}" IsCheckable="True" IsChecked="{Binding IsEco}" IsEnabled="{Binding HasSelectedProgram}" ToolTip="{x:Static res:Strings.EcoAbout}" />
                                 </ContextMenu>
                             </ui:ListView.ContextMenu>
                             <ui:ListView.View>
@@ -594,12 +606,21 @@
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="Auto" />
                                                         <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
                                                     <Grid Grid.Column="0" Width="16" Height="16" Margin="0,0,8,0">
                                                         <TextBlock Style="{StaticResource DefaultAppGlyph}" />
                                                         <Image Source="{Binding Icon, Mode=OneWay}" Stretch="Uniform" />
                                                     </Grid>
                                                     <TextBlock Grid.Column="1" Style="{StaticResource TextCell}" Text="{Binding NameText, Mode=OneWay}" />
+                                                    <TextBlock Grid.Column="2"
+                                                               Margin="8,0,4,0"
+                                                               VerticalAlignment="Center"
+                                                               FontFamily="{StaticResource SegoeFluentIcons}"
+                                                               FontSize="14"
+                                                               Text="&#xEC0A;"
+                                                               ToolTip="{x:Static res:Strings.EcoMode}"
+                                                               Visibility="{Binding IsEco, Mode=OneWay, Converter={StaticResource WhenTrue}}" />
                                                 </Grid>
                                             </DataTemplate>
                                         </GridViewColumn.CellTemplate>

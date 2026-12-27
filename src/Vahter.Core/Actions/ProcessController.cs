@@ -99,6 +99,13 @@ public sealed class ProcessController : IProcessController
         return Finish(ProcessAction.SetAffinity, target, by, result, string.Create(CultureInfo.InvariantCulture, $"0x{mask:X}"));
     }
 
+    public ActionResult SetSpeed(ProcessKey key, SpeedMode mode, ActionInitiator by, bool confirmed = false)
+    {
+        var target = Look(key);
+        var result = Act(key, ProcessAction.SetSpeed, ProcessRights.SetInformation, confirmed, x => x.SetSpeed(mode));
+        return Finish(ProcessAction.SetSpeed, target, by, result, mode.ToString());
+    }
+
     /// <summary>
     /// Корень в списке не повторяется. Потомки процесса, который останется, тоже останутся, поэтому их в списке нет.
     /// </summary>

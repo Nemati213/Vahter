@@ -37,10 +37,11 @@ public sealed class ProcessControllerTests
         Assert.Equal(refused, controller.Resume(app.Key, User));
         Assert.Equal(refused, controller.SetPriority(app.Key, ProcessPriority.Idle, User, confirmed: true));
         Assert.Equal(refused, controller.SetAffinity(app.Key, 1, User, confirmed: true));
+        Assert.Equal(refused, controller.SetSpeed(app.Key, SpeedMode.Eco, User, confirmed: true));
         Assert.Equal(refused, controller.KillTree(app.Key, User).Root);
 
         Assert.DoesNotContain("open", _machine.Log);
-        Assert.Equal(6, _machine.Entries.Count);
+        Assert.Equal(7, _machine.Entries.Count);
         Assert.All(_machine.Entries, x => Assert.Equal(refused, x.Result));
     }
 

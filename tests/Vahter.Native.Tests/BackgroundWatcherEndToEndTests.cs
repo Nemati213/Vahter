@@ -115,6 +115,8 @@ public sealed class BackgroundWatcherEndToEndTests : IDisposable, IProcessMonito
 
     bool IRuleStore.TrySet(RuleSet rules) => false;
 
+    bool IRuleStore.TryUpdate(Func<RuleSet, RuleSet> change) => false;
+
     void IRuleLog.Write(RuleTrigger trigger) => _log.Add(trigger);
 
     IReadOnlyList<RuleTrigger> IRuleLog.ReadRecent(int count) => _log;

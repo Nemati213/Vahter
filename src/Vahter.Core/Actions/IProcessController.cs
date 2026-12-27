@@ -37,4 +37,6 @@ public interface IProcessController
     ActionResult SetPriority(ProcessKey key, ProcessPriority priority, ActionInitiator by, bool confirmed = false);
 
     ActionResult SetAffinity(ProcessKey key, ulong mask, ActionInitiator by, bool confirmed = false);
+
+    ActionResult SetSpeed(ProcessKey key, SpeedMode mode, ActionInitiator by, bool confirmed = false);
 }

@@ -149,13 +149,19 @@ public sealed class ProcessRow(ProcessKey key, IIconLoader icons) : MetricsRow(i
     }
 }
 
-public sealed record ProgramData(ProgramSummary Program, string? Path);
+/// <param name="Program">Программа из кадра.</param>
+/// <param name="Path">Где лежит.</param>
+/// <param name="IsEco">Человек включил ей экономичный режим.</param>
+public sealed record ProgramData(ProgramSummary Program, string? Path, bool IsEco = false);
 
 public sealed class ProgramRow(string id, IIconLoader icons) : MetricsRow(icons), IListRow<string, ProgramData>
 {
     public string Key { get; } = id;
 
     public IReadOnlyList<ProcessKey> Roots { get; private set; } = [];
+
+    /// <summary>Человек включил ей экономичный режим.</summary>
+    public bool IsEco { get; private set => SetProperty(ref field, value); }
 
     public string CountText { get; private set => SetProperty(ref field, value); } = "";
 
@@ -171,8 +177,16 @@ public sealed class ProgramRow(string id, IIconLoader icons) : MetricsRow(icons)
         PidText = data.Program.Roots[0].Pid.ToString(CultureInfo.InvariantCulture);
         Roots = data.Program.Roots;
         NameText = data.Program.ImageName;
-        SpokenName = Format.Text(Strings.NameWithPid, data.Program.ImageName, PidText);
+        ShowEco(data.IsEco);
         CountText = data.Program.ProcessCount.ToString(CultureInfo.InvariantCulture);
         UpdateMetrics(data.Program.Total);
+    }
+
+    /// <summary>Режим только что сменили: следующего кадра ждать незачем.</summary>
+    public void ShowEco(bool isOn)
+    {
+        IsEco = isOn;
+        var name = Format.Text(Strings.NameWithPid, NameText, PidText);
+        SpokenName = isOn ? $"{name}, {Strings.Eco}" : name;
     }
 }

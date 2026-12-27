@@ -28,6 +28,9 @@ public sealed record RuleSet(
     /// <summary>Свои правила про процессор, не больше одного на программу. В файле прежних версий их нет, и сюда приходит null.</summary>
     public IReadOnlyList<CpuRule> CpuLimits { get; init => field = value ?? []; } = [];
 
+    /// <summary>Кому человек включил экономичный режим. По умолчанию никому.</summary>
+    public IReadOnlyList<EcoProgram> EcoPrograms { get; init => field = value ?? []; } = [];
+
     public OwnRule? Find(RuleKey key) => key.Kind == RuleKind.Cpu
         ? CpuLimits.FirstOrDefault(rule => rule.Key == key)
         : Limits.FirstOrDefault(rule => rule.Key == key);

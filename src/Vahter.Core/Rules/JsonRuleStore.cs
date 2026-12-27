@@ -37,6 +37,14 @@ public sealed class JsonRuleStore : IRuleStore
         }
     }
 
+    public bool TryUpdate(Func<RuleSet, RuleSet> change)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+
+        lock (_gate)
+            return TrySet(change(Get()));
+    }
+
     private static RuleSet? Parse(byte[] bytes)
     {
         try
@@ -53,6 +61,7 @@ public sealed class JsonRuleStore : IRuleStore
                         .Where(rule => rule is { Program: not null, Percent: > 0 } && rule.HoldFor > TimeSpan.Zero)
                         .DistinctBy(rule => rule.Program.Key)
                         .Select(rule => rule with { Reaction = rule.Reaction == RuleReaction.Warn ? RuleReaction.Warn : RuleReaction.Record })],
+                    EcoPrograms = [.. rules.EcoPrograms.Where(program => program is not null).DistinctBy(program => program.Key)],
                     OnGrowth = Known(rules.OnGrowth),
                 }
                 : null;

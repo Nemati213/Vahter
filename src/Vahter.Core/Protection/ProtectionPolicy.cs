@@ -98,7 +98,7 @@ public sealed class ProtectionPolicy : IProtectionPolicy
         // Отказать тут нельзя: тогда вирусу хватило бы назваться svchost
         if (impostor)
         {
-            return action is ProcessAction.SetPriority or ProcessAction.SetAffinity
+            return action is ProcessAction.SetPriority or ProcessAction.SetAffinity or ProcessAction.SetSpeed
                 ? ProtectionVerdict.Allow
                 : ProtectionVerdict.Confirm(RefusalReason.Impostor);
         }
@@ -182,7 +182,7 @@ public sealed class ProtectionPolicy : IProtectionPolicy
     private static ProtectionVerdict ForShell(ProcessAction action, bool canTune) => action switch
     {
         ProcessAction.Kill => ProtectionVerdict.Confirm(RefusalReason.Shell),
-        ProcessAction.SetPriority or ProcessAction.SetAffinity when canTune => ProtectionVerdict.Allow,
+        ProcessAction.SetPriority or ProcessAction.SetAffinity or ProcessAction.SetSpeed when canTune => ProtectionVerdict.Allow,
         _ => ProtectionVerdict.Refuse(RefusalReason.Shell),
     };
 }

@@ -13,7 +13,7 @@ public sealed class ProgramLayoutTests
     [Fact]
     public void Order_is_held_under_the_cursor_and_smoothed_without_it()
     {
-        var layout = new ProgramLayout(_ => null);
+        var layout = new ProgramLayout(_ => null, (_, _) => false);
         var query = new ProgramQuery("", new SortOrder(SortColumn.Cpu, Descending: true), HoldOrder: false);
         Assert.Equal([20, 30, 40], Pids(layout.Build(Programs(50, 40, 0), Processes, query)));
 
@@ -33,7 +33,7 @@ public sealed class ProgramLayoutTests
     {
         var query = new ProgramQuery(text, new SortOrder(SortColumn.Name, Descending: false), HoldOrder: false);
 
-        Assert.Equal([expected], Pids(new ProgramLayout(key => $@"C:\Apps\{key.Pid}").Build(Programs(1, 1, 1), Processes, query)));
+        Assert.Equal([expected], Pids(new ProgramLayout(key => $@"C:\Apps\{key.Pid}", (_, _) => false).Build(Programs(1, 1, 1), Processes, query)));
     }
 
     private static IEnumerable<int> Pids(IReadOnlyList<ProgramData> rows) => rows.Select(row => row.Program.Roots[0].Pid);

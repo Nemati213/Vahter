@@ -95,6 +95,9 @@ internal static class RuleTexts
         ? Strings.RuleGrowth
         : Format.Text(Strings.RuleName, limit.Program.Name, Limit(limit.Bytes, limit.HoldFor));
 
+    /// <summary>Так в журнале названо то, что Vahter переключил сам: новый процесс программы или вернувшийся к обычному режиму.</summary>
+    public static string NameOf(EcoProgram program) => Format.Text(Strings.RuleEco, program.Name);
+
     private static string Whole(double percent) => Format.Percent(Math.Round(percent));
 }
 

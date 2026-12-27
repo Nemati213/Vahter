@@ -176,6 +176,10 @@ internal sealed class FakeProcess(FakeMachine machine, ProcessKey key, int paren
 
     public ActionResult SetAffinity(ulong mask) => Do("affinity", () => { });
 
+    public ActionResult SetSpeed(SpeedMode mode) => Do("speed", () => { });
+
+    public SpeedMode? GetSpeed() => null;
+
     public ProcessPriority? GetPriority() => null;
 
     public AffinityInfo? GetAffinity() => null;

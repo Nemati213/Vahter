@@ -1,8 +1,10 @@
 using Microsoft.Extensions.DependencyInjection;
 using Vahter.App.Shell;
 using Vahter.App.ViewModels;
+using Vahter.Core.Actions;
 using Vahter.Core.Memory;
 using Vahter.Core.Monitoring;
+using Vahter.Core.Programs;
 using Wpf.Ui.Appearance;
 using Wpf.Ui.Controls;
 using WindowsTheme = Wpf.Ui.Appearance.SystemTheme;
@@ -72,6 +74,43 @@ public sealed class MainWindowViewModelTests : IAsyncDisposable
         Assert.True(SpinWait.SpinUntil(() => !model.CanSuspendRest, TimeSpan.FromSeconds(20)));
         Assert.Equal("Заморожен", model.Processes[0].StateText);
         Assert.Equal("Разморозить", model.FreezeText);
+    }
+
+    [Fact]
+    public async Task Eco_tick_shows_what_came_out_and_not_what_was_pressed()
+    {
+        _platform.Paths[Tree.Key(10)] = @"C:\Apps\a.exe";
+        await using var services = Build(out var model);
+        model.PageIndex = 1;
+        ShowProgram();
+        Assert.True(SpinWait.SpinUntil(() => model.Programs.Count == 1, TimeSpan.FromSeconds(20)));
+        Assert.Equal((false, false), (model.HasSelectedProgram, model.IsEco));
+        model.SelectedProgram = model.Programs[0];
+        Assert.Equal((true, false), (model.HasSelectedProgram, model.IsEco));
+
+        model.IsEco = true;
+        Assert.True(model.IsEco);
+        Assert.True(SpinWait.SpinUntil(() => model.Programs[0].IsEco, TimeSpan.FromSeconds(20)));
+        Assert.EndsWith("экономичный режим", model.Programs[0].SpokenName, StringComparison.Ordinal);
+        Assert.Contains("speed 10 Eco", _platform.Calls);
+
+        model.IsEco = false;
+        Assert.True(SpinWait.SpinUntil(() => !model.Programs[0].IsEco, TimeSpan.FromSeconds(20)));
+        Assert.Contains("speed 10 Auto", _platform.Calls);
+
+        // Не вышло: флажку на экране говорят вернуться
+        _platform.SpeedAnswers[Tree.Key(10)] = ActionResult.AccessDenied;
+        model.IsEco = true;
+        Assert.True(SpinWait.SpinUntil(() => !model.IsEco, TimeSpan.FromSeconds(20)));
+        Assert.False(model.Programs[0].IsEco);
+
+        void ShowProgram()
+        {
+            var tree = Tree.Of((10, 0, "a.exe", 1));
+            _platform.Show(new MonitorFrame(DateTime.UtcNow, tree,
+                [new ProgramSummary { Id = "a", ImageName = "a.exe", Roots = [Tree.Key(10)], ProcessCount = 1, Total = tree.Roots[0].Subtree }],
+                new MemoryStatus(100, 50, 50, 100), MemoryPressure.None));
+        }
     }
 
     [Fact]

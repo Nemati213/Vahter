@@ -8,6 +8,7 @@ using Vahter.App.Shell;
 using Vahter.Core.Actions;
 using Vahter.Core.Monitoring;
 using Vahter.Core.Processes;
+using Vahter.Core.Rules;
 using Vahter.Core.Suspension;
 using Vahter.Core.Tree;
 using Wpf.Ui.Controls;
@@ -64,6 +65,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private ProcessKey? _selectedKey;
     private string? _selectedProgramId;
     private bool _isApplying;
+    private (string Program, bool IsOn)? _askedEco;
     private bool _hasStarted;
 
     // Человек попросил показать выбранную строку, а кадр с ней ещё не пришёл
@@ -79,6 +81,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         IProcessDescriber describer,
         ISuspendedProcessStore suspended,
         ProcessActions actions,
+        EcoKeeper eco,
         HistoryViewModel history,
         UsageViewModel usage,
         RulesViewModel rules,
@@ -101,7 +104,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         Notice = notice;
         Memory = new MemoryViewModel(time);
         _layout = new ProcessTreeLayout(PathOf, key => _frozen.GetValueOrDefault(key));
-        _programLayout = new ProgramLayout(PathOf);
+        _programLayout = new ProgramLayout(PathOf, eco.IsOn);
         _processes = new(data => data.Key, key => new ProcessRow(key, icons));
         _programs = new(data => data.Program.Id, id => new ProgramRow(id, icons));
         _pump = new FramePump<ScreenFrame>(Build, Apply, OnCaptureFailed, ui);
@@ -193,7 +196,21 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(KillTreeCommand), nameof(ShowInTreeCommand))]
+    [NotifyPropertyChangedFor(nameof(HasSelectedProgram), nameof(IsEco))]
     public partial ProgramRow? SelectedProgram { get; set; }
+
+    public bool HasSelectedProgram => SelectedProgram is not null;
+
+    /// <summary>Экономичный режим выбранной программы. Флажок только просит, а показывает то, что вышло.</summary>
+    public bool IsEco
+    {
+        get => SelectedProgram is { } program && (_askedEco is { } asked && asked.Program == program.Key ? asked.IsOn : program.IsEco);
+        set
+        {
+            if (SelectedProgram is { } program && value != IsEco)
+                _ = TurnEcoAsync(program, value);
+        }
+    }
 
     [ObservableProperty]
     public partial string FreezeText { get; private set; } = Strings.Suspend;
@@ -360,6 +377,22 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         Leftovers.IsOpen = false;
         foreach (var process in _leftovers)
             await _actions.ResumeAsync(process.Key, process.ImageName);
+    }
+
+    private async Task TurnEcoAsync(ProgramRow program, bool isOn)
+    {
+        // Пока режим меняется, строка ещё прежняя, и флажок на миг отскочил бы назад
+        _askedEco = (program.Key, isOn);
+        try
+        {
+            program.ShowEco(await _actions.TurnEcoAsync(program.Key, program.NameText, isOn));
+        }
+        finally
+        {
+            _askedEco = null;
+            OnPropertyChanged(nameof(IsEco));
+            _pump.Request();
+        }
     }
 
     private static bool HasNoList(int page) => page is HistoryPage or UsagePage or RulesPage or SettingsPage;
@@ -535,6 +568,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _programs.Apply(frame.Programs);
             var isReturning = SelectedProgram is null;
             SelectedProgram = _selectedProgramId is { } id ? _programs.Find(id) : null;
+            OnPropertyChanged(nameof(IsEco));
             EmptyText = Programs.Count > 0 ? "" : Format.Text(Strings.SearchEmpty, frame.Query.Search);
             RevealSelected(SelectedProgram, isReturning, isFresh);
         }

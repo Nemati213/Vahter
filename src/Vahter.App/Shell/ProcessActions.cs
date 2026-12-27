@@ -5,6 +5,7 @@ using Vahter.Core.Ipc;
 using Vahter.Core.Monitoring;
 using Vahter.Core.Processes;
 using Vahter.Core.Protection;
+using Vahter.Core.Rules;
 using Wpf.Ui.Controls;
 
 namespace Vahter.App.Shell;
@@ -16,6 +17,7 @@ public sealed class ProcessActions(
     IProcessDescriber describer,
     IProcessMonitor monitor,
     IServiceClient service,
+    EcoKeeper eco,
     IDialogs dialogs,
     Notice notice,
     Func<RefusalReason, string> reasonText)
@@ -60,6 +62,44 @@ public sealed class ProcessActions(
     public Task SetPriorityAsync(ProcessKey key, string name, ProcessPriority priority) =>
         RunAsync(key, name, Strings.PriorityDone, Strings.PriorityFailed,
             confirmed => controller.SetPriority(key, priority, ActionInitiator.User, confirmed));
+
+    /// <summary>
+    /// Экономичный режим для всей программы и всего, что она запустит позже. Вопроса нет: снять его можно тем же флажком.
+    /// </summary>
+    /// <param name="programId">Какая программа из последнего кадра.</param>
+    /// <param name="name">Её имя.</param>
+    /// <param name="isOn">Включить или снять.</param>
+    /// <returns>Включён ли режим теперь.</returns>
+    public async Task<bool> TurnEcoAsync(string programId, string name, bool isOn)
+    {
+        var change = await Task.Run(() => eco.Turn(programId, isOn));
+        monitor.RequestRefresh();
+        switch (change)
+        {
+            case null:
+                notice.Show(InfoBarSeverity.Error, Strings.RulesNotSaved);
+                break;
+            case { Program: null } or { Root.Outcome: ActionOutcome.AlreadyExited }:
+                notice.Show(InfoBarSeverity.Informational, Format.Text(Strings.AlreadyExited, name));
+                break;
+            case { Root: { Reason: not RefusalReason.None } root }:
+                Refuse(name, root.Reason);
+                break;
+            case { Root.Succeeded: false }:
+                notice.Show(InfoBarSeverity.Warning, Format.Text(
+                    change.Root.Outcome == ActionOutcome.AccessDenied ? Strings.EcoDenied : isOn ? Strings.EcoFailed : Strings.EcoOffPartly, name));
+                break;
+            case { Left: > 0 }:
+                notice.Show(InfoBarSeverity.Warning, Format.Text(isOn ? Strings.EcoOnPartly : Strings.EcoOffPartly, name, change.Left));
+                break;
+            default:
+                notice.Show(InfoBarSeverity.Success, Format.Text(
+                    !isOn ? Strings.EcoOff : change.Program.IsOneRun ? Strings.EcoOnOneRun : Strings.EcoOn, name));
+                break;
+        }
+
+        return change is null ? !isOn : isOn && change is { Program: not null, Root.Succeeded: true };
+    }
 
     /// <summary>Показывает, на каких ядрах процесс работает сейчас, и меняет их, если человек согласился.</summary>
     public async Task ChooseCoresAsync(ProcessKey key, string name)

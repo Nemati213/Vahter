@@ -50,6 +50,7 @@ public sealed class RuleFilesTests : IDisposable
 
         // Правил про процессор тогда не было, и это не ошибка в файле
         Assert.Empty(rules.CpuLimits);
+        Assert.Empty(rules.EcoPrograms);
         Assert.False(File.Exists(_path + ".bad"));
     }
 
@@ -174,6 +175,29 @@ public sealed class RuleFilesTests : IDisposable
 
         Assert.Equal([end, start], log.ReadRecent(10));
         Assert.Null(log.ReadRecent(1)[0].Close);
+    }
+
+    [Fact]
+    public void Eco_programs_survive_a_restart_and_nobody_has_it_by_default()
+    {
+        Assert.Empty(new JsonRuleStore(_path).Get().EcoPrograms);
+        var game = new EcoProgram("K", "игра.exe", IsOneRun: false, @"D:\Игры\игра.exe");
+        var run = new EcoProgram("5:77", "node.exe", IsOneRun: true);
+        Assert.True(new JsonRuleStore(_path).TryUpdate(rules => rules with { EcoPrograms = [game, run, game] }));
+
+        Assert.Equal([game, run], new JsonRuleStore(_path).Get().EcoPrograms);
+    }
+
+    [Fact]
+    public void Updates_from_different_threads_do_not_lose_each_other()
+    {
+        var store = new JsonRuleStore(_path);
+        Parallel.For(0, 40, i => Assert.True(store.TryUpdate(rules => rules with
+        {
+            EcoPrograms = [.. rules.EcoPrograms, new EcoProgram($"K{i}", "a.exe", IsOneRun: false)],
+        })));
+
+        Assert.Equal(40, new JsonRuleStore(_path).Get().EcoPrograms.Count);
     }
 
     [Fact]

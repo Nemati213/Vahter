@@ -196,11 +196,17 @@ internal sealed class Machine
 
     RuleSet IRuleStore.Get() => Rules;
 
+    /// <summary>Диск не принимает запись.</summary>
+    public bool IsDiskFull { get; set; }
+
     public bool TrySet(RuleSet rules)
     {
-        Rules = rules;
-        return true;
+        if (!IsDiskFull)
+            Rules = rules;
+        return !IsDiskFull;
     }
+
+    public bool TryUpdate(Func<RuleSet, RuleSet> change) => TrySet(change(Rules));
 
     public bool CanSeeWarning() => IsWatched;
 
@@ -230,6 +236,27 @@ internal sealed class Machine
         throw new NotSupportedException();
 
     public ActionResult SetAffinity(ProcessKey key, ulong mask, ActionInitiator by, bool confirmed = false) => throw new NotSupportedException();
+
+    /// <summary>Режим процессов. Кого здесь нет, за того решает Windows.</summary>
+    public Dictionary<ProcessKey, SpeedMode> Speeds { get; } = [];
+
+    /// <summary>Кому, какой и по чьей команде меняли режим.</summary>
+    public List<(int Pid, SpeedMode Mode, ActionInitiator By)> SpeedCalls { get; } = [];
+
+    /// <summary>Кому Windows или политика режим не меняет.</summary>
+    public Dictionary<ProcessKey, ActionResult> SpeedAnswers { get; } = [];
+
+    public SpeedMode? SpeedOf(ProcessKey key) => Speeds.GetValueOrDefault(key);
+
+    public ActionResult SetSpeed(ProcessKey key, SpeedMode mode, ActionInitiator by, bool confirmed = false)
+    {
+        SpeedCalls.Add((key.Pid, mode, by));
+        if (SpeedAnswers.TryGetValue(key, out var answer))
+            return answer;
+
+        Speeds[key] = mode;
+        return ActionResult.Done;
+    }
 
     public void Write(RuleTrigger trigger)
     {

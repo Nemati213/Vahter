@@ -21,6 +21,6 @@ public sealed record JournalEntry
 
     public required ActionResult Result { get; init; }
 
-    /// <summary>Параметр действия: новый приоритет или маска ядер.</summary>
+    /// <summary>Параметр действия: новый приоритет, маска ядер или режим.</summary>
     public string? Argument { get; init; }
 }

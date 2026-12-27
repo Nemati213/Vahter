@@ -154,6 +154,27 @@ public sealed class ProcessAccessTests
     }
 
     [Fact]
+    public void Speed_is_changed_and_read_back()
+    {
+        using var target = TestTargetProcess.Start();
+        using var process = Open(target, ProcessRights.SetInformation);
+        Assert.Equal(SpeedMode.Auto, process.GetSpeed());
+
+        foreach (var mode in new[] { SpeedMode.Eco, SpeedMode.Full, SpeedMode.Eco, SpeedMode.Auto })
+        {
+            Assert.Equal(ActionResult.Done, process.SetSpeed(mode));
+            Assert.Equal(mode, process.GetSpeed());
+        }
+
+        Assert.Equal(ActionOutcome.Failed, process.SetSpeed((SpeedMode)9).Outcome);
+        Assert.Equal(SpeedMode.Auto, process.GetSpeed());
+
+        // Читать можно и без права менять: так режим узнаётся до переключения
+        using var limited = Open(target, ProcessRights.None);
+        Assert.Equal(SpeedMode.Auto, limited.GetSpeed());
+    }
+
+    [Fact]
     public void Action_without_requested_right_is_denied()
     {
         using var target = TestTargetProcess.Start();
@@ -196,6 +217,7 @@ public sealed class ProcessAccessTests
         Assert.Equal(ActionResult.AccessDenied, process.Resume());
         Assert.Equal(ActionResult.AccessDenied, process.SetPriority(ProcessPriority.Normal));
         Assert.Equal(ActionResult.AccessDenied, process.SetAffinity(1));
+        Assert.Equal(ActionResult.AccessDenied, process.SetSpeed(SpeedMode.Eco));
     }
 
     private static bool IsSuspended(NtProcessSnapshotSource source, ProcessKey key) =>

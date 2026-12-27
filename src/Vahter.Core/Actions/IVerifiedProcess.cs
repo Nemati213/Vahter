@@ -24,11 +24,16 @@ public interface IVerifiedProcess : IDisposable
     /// <summary>Ядра задаются маской в пределах группы процессоров самого процесса.</summary>
     ActionResult SetAffinity(ulong mask);
 
+    ActionResult SetSpeed(SpeedMode mode);
+
     /// <summary>null, если узнать нельзя или приоритет не из нашего списка.</summary>
     ProcessPriority? GetPriority();
 
     /// <summary>null, если узнать нельзя.</summary>
     AffinityInfo? GetAffinity();
+
+    /// <summary>null, если узнать нельзя.</summary>
+    SpeedMode? GetSpeed();
 }
 
 /// <param name="ProcessMask">Ядра, разрешённые процессу.</param>

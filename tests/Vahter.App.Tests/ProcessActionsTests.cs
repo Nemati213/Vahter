@@ -3,6 +3,9 @@ using Vahter.App.Resources;
 using Vahter.App.Shell;
 using Vahter.Core.Actions;
 using Vahter.Core.Ipc;
+using Vahter.Core.Memory;
+using Vahter.Core.Monitoring;
+using Vahter.Core.Programs;
 using Vahter.Core.Protection;
 using Wpf.Ui.Controls;
 
@@ -35,6 +38,49 @@ public sealed class ProcessActionsTests : IAsyncDisposable
         Assert.Equal("<Explorer>", dialogs.Asked[1].Message);
         Assert.True(dialogs.Asked[1].IsDangerous);
         Assert.Equal(dialogs.Asked[0].Path, dialogs.Asked[1].Path);
+    }
+
+    [Fact]
+    public async Task Eco_mode_is_told_in_words_for_every_end()
+    {
+        _platform.Paths[Tree.Key(5)] = @"C:\Apps\a.exe";
+        Show();
+        var actions = Actions(new FakeDialogs(true));
+
+        await actions.TurnEcoAsync("a", "a.exe", isOn: true);
+        Assert.Equal(["speed 5 Eco", "speed 6 Eco", "refresh"], _platform.Calls);
+        Assert.Equal((InfoBarSeverity.Success, Format.Text(Strings.EcoOn, "a.exe")), (_notice.Severity, _notice.Message));
+        await actions.TurnEcoAsync("a", "a.exe", isOn: false);
+        Assert.Equal((InfoBarSeverity.Success, Format.Text(Strings.EcoOff, "a.exe")), (_notice.Severity, _notice.Message));
+
+        // Программа послушалась, а запущенная ею от администратора нет
+        _platform.SpeedAnswers[Tree.Key(6)] = ActionResult.AccessDenied;
+        await actions.TurnEcoAsync("a", "a.exe", isOn: true);
+        Assert.Equal((InfoBarSeverity.Warning, Format.Text(Strings.EcoOnPartly, "a.exe", 1)), (_notice.Severity, _notice.Message));
+        await actions.TurnEcoAsync("a", "a.exe", isOn: false);
+
+        _platform.SpeedAnswers[Tree.Key(5)] = ActionResult.AccessDenied;
+        await actions.TurnEcoAsync("a", "a.exe", isOn: true);
+        Assert.Equal(Format.Text(Strings.EcoDenied, "a.exe"), _notice.Message);
+        Assert.Empty(_platform.Rules.Rules.EcoPrograms);
+
+        _platform.SpeedAnswers[Tree.Key(5)] = ActionResult.Refused(RefusalReason.Critical);
+        await actions.TurnEcoAsync("a", "a.exe", isOn: true);
+        Assert.Contains("<Critical>", _notice.Message, StringComparison.Ordinal);
+
+        _platform.Rules.IsRefused = true;
+        await actions.TurnEcoAsync("a", "a.exe", isOn: true);
+        Assert.Equal(Strings.RulesNotSaved, _notice.Message);
+        await actions.TurnEcoAsync("нет такой", "a.exe", isOn: true);
+        Assert.Equal(Format.Text(Strings.AlreadyExited, "a.exe"), _notice.Message);
+
+        void Show()
+        {
+            var tree = Tree.Of((5, 0, "a.exe", 1), (6, 5, "b.exe", 1));
+            _platform.Show(new MonitorFrame(DateTime.UtcNow, tree,
+                [new ProgramSummary { Id = "a", ImageName = "a.exe", Roots = [Tree.Key(5)], ProcessCount = 2, Total = tree.Roots[0].Subtree }],
+                new MemoryStatus(100, 50, 50, 100), MemoryPressure.None));
+        }
     }
 
     [Fact]
@@ -161,5 +207,5 @@ public sealed class ProcessActionsTests : IAsyncDisposable
     public ValueTask DisposeAsync() => _platform.DisposeAsync();
 
     private ProcessActions Actions(FakeDialogs dialogs) =>
-        new(_platform, _platform, _platform, _platform, _platform.Service, dialogs, _notice, reason => $"<{reason}>");
+        new(_platform, _platform, _platform, _platform, _platform.Service, _platform.Eco, dialogs, _notice, reason => $"<{reason}>");
 }

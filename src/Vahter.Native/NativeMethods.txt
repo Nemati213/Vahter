@@ -37,6 +37,7 @@ GetNamedPipeServerProcessId
 GetPriorityClass
 GetProcessAffinityMask
 GetProcessId
+GetProcessInformation
 GetProcessTimes
 GetSecurityInfo
 GetShellWindow
@@ -72,6 +73,9 @@ PostMessage
 PostThreadMessage
 POWERBROADCAST_SETTING
 PowerSettingRegisterNotification
+PROCESS_POWER_THROTTLING_CURRENT_VERSION
+PROCESS_POWER_THROTTLING_EXECUTION_SPEED
+PROCESS_POWER_THROTTLING_STATE
 ProcessIdToSessionId
 QueryDosDevice
 QueryFullProcessImageName
@@ -87,6 +91,7 @@ SetForegroundWindow
 SetMenuDefaultItem
 SetPriorityClass
 SetProcessAffinityMask
+SetProcessInformation
 SetTimer
 SetWinEventHook
 Shell_NotifyIcon

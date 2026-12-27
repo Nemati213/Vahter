@@ -60,10 +60,13 @@ public sealed record WatchedProgram
         return [.. found.Values];
     }
 
+    /// <summary>null, если узнать её в следующий раз будет не по чему.</summary>
+    internal static UsageProgram? IdentityOf(ProgramSummary program, string? path) =>
+        ProgramAggregator.IsShellOrRuntime(program.ImageName) ? null : ProgramIdentity.FromPath(path);
+
     private static WatchedProgram Create(ProgramSummary program, string? path)
     {
-        var isManyInside = ProgramAggregator.IsShellOrRuntime(program.ImageName);
-        var identity = isManyInside ? null : ProgramIdentity.FromPath(path);
+        var identity = IdentityOf(program, path);
         return new WatchedProgram
         {
             Key = identity?.Key ?? program.Id,
@@ -74,7 +77,7 @@ public sealed record WatchedProgram
             WorkingSetBytes = program.Total.WorkingSetBytes,
             CpuPercent = program.Total.HasRates ? program.Total.CpuPercent : null,
             Identity = identity,
-            IsManyInside = isManyInside,
+            IsManyInside = ProgramAggregator.IsShellOrRuntime(program.ImageName),
         };
     }
 

@@ -12,7 +12,9 @@ public sealed record ProgramQuery(string Search, SortOrder Sort, bool HoldOrder)
 /// Отбирает программы и ставит их по порядку, по тем же правилам, что и дерево.
 /// Работает вне потока интерфейса, из одного потока за раз.
 /// </summary>
-public sealed class ProgramLayout(Func<ProcessKey, string?> pathOf)
+/// <param name="pathOf">Полный путь к файлу процесса.</param>
+/// <param name="isEco">Включён ли программе с таким путём экономичный режим.</param>
+public sealed class ProgramLayout(Func<ProcessKey, string?> pathOf, Func<ProgramSummary, string?, bool> isEco)
 {
     private readonly SmoothedLoad<string> _smoothed = new();
     private Dictionary<string, int> _places = [];
@@ -35,6 +37,7 @@ public sealed class ProgramLayout(Func<ProcessKey, string?> pathOf)
         var found = programs
             .Select(program => new ProgramData(program, pathOf(program.Roots[0])))
             .Where(data => Matches(data, query.Search, owners))
+            .Select(data => data with { IsEco = isEco(data.Program, data.Path) })
             .ToList();
         found.Sort(Compare);
 

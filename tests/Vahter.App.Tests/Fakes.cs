@@ -238,6 +238,8 @@ internal sealed class FakeRules : IRuleStore, IRuleLog, IFocusSource, IProtectio
         return !IsRefused;
     }
 
+    public bool TryUpdate(Func<RuleSet, RuleSet> change) => TrySet(change(Rules));
+
     public void Write(RuleTrigger trigger)
     {
         lock (_written)
@@ -299,6 +301,10 @@ internal sealed class FakeProcess(ProcessKey key) : IVerifiedProcess
     public ActionResult SetPriority(ProcessPriority priority) => throw new NotSupportedException();
 
     public ActionResult SetAffinity(ulong mask) => throw new NotSupportedException();
+
+    public ActionResult SetSpeed(SpeedMode mode) => throw new NotSupportedException();
+
+    public SpeedMode? GetSpeed() => null;
 
     public ProcessPriority? GetPriority() => Priority;
 
@@ -374,6 +380,7 @@ internal sealed class FakePlatform
         services.AddSingleton<IFocusSource>(Rules);
         services.AddSingleton(CreateForecaster());
         services.AddSingleton(CreateSlowForecaster());
+        services.AddSingleton(Eco);
         services.AddSingleton(provider => CreateCloser(provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<Func<RefusalReason, string>>(_ => reason => $"<{reason}>");
@@ -446,6 +453,25 @@ internal sealed class FakePlatform
         Calls.Add($"cores {key.Pid} {mask:X} {confirmed}");
         return confirmed ? ConfirmedAnswer : Answer;
     }
+
+    public ActionResult SetSpeed(ProcessKey key, SpeedMode mode, ActionInitiator by, bool confirmed = false)
+    {
+        CallThread = Environment.CurrentManagedThreadId;
+        Calls.Add($"speed {key.Pid} {mode}");
+        if (SpeedAnswers.TryGetValue(key, out var answer))
+            return answer;
+
+        Speeds[key] = mode;
+        return ActionResult.Done;
+    }
+
+    /// <summary>Кому режим не поменять, хотя остальным можно.</summary>
+    public Dictionary<ProcessKey, ActionResult> SpeedAnswers { get; } = [];
+
+    public Dictionary<ProcessKey, SpeedMode> Speeds { get; } = [];
+
+    /// <summary>Настоящий, но процессов под ним нет: просьбы попадают в <see cref="Calls"/>.</summary>
+    public EcoKeeper Eco => field ??= new(this, this, Rules, this, key => Speeds.GetValueOrDefault(key), RuleTexts.NameOf);
 
     public IVerifiedProcess? OpenVerified(ProcessKey key, ProcessRights rights)
     {
