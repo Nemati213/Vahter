@@ -124,6 +124,8 @@ public sealed class RuleCloserEndToEndTests : IAsyncDisposable
     private sealed class Watched : IScreenAttention
     {
         public bool CanSeeWarning() => true;
+
+        public bool IsScreenVisible() => true;
     }
 
     private sealed class HandTime : TimeProvider

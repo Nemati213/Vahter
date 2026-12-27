@@ -46,6 +46,17 @@ public sealed class NtProcessSnapshotSourceTests : IDisposable
     }
 
     [Fact]
+    public void Idle_time_grows_no_faster_than_all_the_cores_together()
+    {
+        var first = _source.Capture();
+        Thread.Sleep(500);
+        var second = _source.Capture();
+
+        var elapsed = Stopwatch.GetElapsedTime(first.Timestamp, second.Timestamp).Ticks;
+        Assert.InRange(second.IdleTime!.Value - first.IdleTime!.Value, 0, (long)(elapsed * 1.1) * ProcessorInfo.LogicalProcessorCount);
+    }
+
+    [Fact]
     public void Many_snapshots_do_not_grow_managed_memory()
     {
         var count = _source.Capture().Processes.Count;

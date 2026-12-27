@@ -17,6 +17,12 @@ public sealed class ProcessTree
 
     public IReadOnlyList<ProcessNode> Roots { get; }
 
+    /// <summary>
+    /// Загрузка всей машины, от 0 до 100. Больше суммы по процессам: в неё входят и те, кто успел завершиться между снимками.
+    /// null, пока нет двух снимков подряд.
+    /// </summary>
+    public double? CpuPercent { get; internal init; }
+
     public int Count => _byKey.Count;
 
     public IEnumerable<ProcessNode> All => _byKey.Values;

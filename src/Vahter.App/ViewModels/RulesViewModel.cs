@@ -9,7 +9,7 @@ using Wpf.Ui.Controls;
 
 namespace Vahter.App.ViewModels;
 
-/// <summary>Правила про память и то, что они сделали. Предупреждать и закрывать разрешает человек, каждому правилу отдельно.</summary>
+/// <summary>Правила и то, что они сделали. Предупреждать и закрывать разрешает человек, каждому правилу отдельно.</summary>
 public sealed partial class RulesViewModel : ObservableObject, IRowsPage, IDisposable
 {
     private const int MaxTriggers = 200;
@@ -19,6 +19,7 @@ public sealed partial class RulesViewModel : ObservableObject, IRowsPage, IDispo
     private readonly IRuleLog _log;
     private readonly RuleWatcher _watcher;
     private readonly RuleCloser _closer;
+    private readonly BackgroundWatcher _background;
     private readonly IDialogs _dialogs;
     private readonly Notice _notice;
     private readonly IUiThread _ui;
@@ -37,6 +38,7 @@ public sealed partial class RulesViewModel : ObservableObject, IRowsPage, IDispo
         IRuleLog log,
         RuleWatcher watcher,
         RuleCloser closer,
+        BackgroundWatcher background,
         IIconLoader icons,
         IDialogs dialogs,
         Notice notice,
@@ -47,6 +49,7 @@ public sealed partial class RulesViewModel : ObservableObject, IRowsPage, IDispo
         _log = log;
         _watcher = watcher;
         _closer = closer;
+        _background = background;
         _dialogs = dialogs;
         _notice = notice;
         _ui = ui;
@@ -57,6 +60,7 @@ public sealed partial class RulesViewModel : ObservableObject, IRowsPage, IDispo
         Duration = Durations.Single(duration => duration.Value == TimeSpan.FromMinutes(10));
         _watcher.Triggered += OnRecorded;
         _closer.Finished += OnRecorded;
+        _background.Recorded += OnRecorded;
     }
 
     public event Action<bool>? RowsChanging;
@@ -66,6 +70,9 @@ public sealed partial class RulesViewModel : ObservableObject, IRowsPage, IDispo
         GrowthRule.Bytes / Gigabyte,
         Format.Minutes(GrowthRule.HoldFor),
         Format.Minutes(GrowthRule.SettleTime));
+
+    public static string BackgroundAbout { get; } = Format.Text(
+        Strings.RuleBackgroundAbout, Format.Percent(BackgroundRule.BusyPercent), Format.Duration(BackgroundRule.BusyFor));
 
     public static IReadOnlyList<ValueChoice<RuleReaction>> Reactions { get; } =
     [
@@ -91,6 +98,10 @@ public sealed partial class RulesViewModel : ObservableObject, IRowsPage, IDispo
     /// <summary>Что делать по готовому правилу.</summary>
     [ObservableProperty]
     public partial RuleReaction GrowthReaction { get; set; }
+
+    /// <summary>Проба готового правила «Не давать фону тормозить».</summary>
+    [ObservableProperty]
+    public partial bool IsBackgroundOn { get; set; }
 
     /// <summary>Из чего выбирать: программы, которые работают сейчас, самые большие первыми.</summary>
     [ObservableProperty]
@@ -151,6 +162,7 @@ public sealed partial class RulesViewModel : ObservableObject, IRowsPage, IDispo
     {
         _watcher.Triggered -= OnRecorded;
         _closer.Finished -= OnRecorded;
+        _background.Recorded -= OnRecorded;
     }
 
     [RelayCommand(CanExecute = nameof(CanAdd))]
@@ -229,6 +241,7 @@ public sealed partial class RulesViewModel : ObservableObject, IRowsPage, IDispo
         _isReading = true;
         IsGrowthOn = rules.IsGrowthOn;
         GrowthReaction = rules.OnGrowth;
+        IsBackgroundOn = rules.IsBackgroundOn;
         _isReading = false;
         _limits.Apply(rules.Limits);
         AddText = FindRule(Program) is null ? Strings.RuleAdd : Strings.RuleChange;
@@ -262,7 +275,8 @@ public sealed partial class RulesViewModel : ObservableObject, IRowsPage, IDispo
         var now = ToLocal(_time.GetUtcNow().UtcDateTime);
         var found = _recent
             .Where(trigger => trigger.ProgramName.Contains(Search, StringComparison.OrdinalIgnoreCase)
-                || (trigger.ProgramPath?.Contains(Search, StringComparison.OrdinalIgnoreCase) ?? false))
+                || (trigger.ProgramPath?.Contains(Search, StringComparison.OrdinalIgnoreCase) ?? false)
+                || (trigger.Background?.StartedBy?.Contains(Search, StringComparison.OrdinalIgnoreCase) ?? false))
             .Distinct()
             .Select(trigger => new TriggerData(trigger, Format.Moment(ToLocal(trigger.AtUtc), now)))
             .ToList();
@@ -280,6 +294,12 @@ public sealed partial class RulesViewModel : ObservableObject, IRowsPage, IDispo
     {
         if (!_isReading)
             Save(_store.Get() with { IsGrowthOn = value });
+    }
+
+    partial void OnIsBackgroundOnChanged(bool value)
+    {
+        if (!_isReading)
+            Save(_store.Get() with { IsBackgroundOn = value });
     }
 
     partial void OnGrowthReactionChanged(RuleReaction value)

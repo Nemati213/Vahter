@@ -279,12 +279,19 @@ public sealed class MainWindowTests
 
         // Самые длинные тексты видны целиком: из них складывается ответ, ради которого проба и нужна
         var columns = ((System.Windows.Controls.GridView)page.List.View).Columns;
-        foreach (var (column, text, margin) in new[] { (2, longest, 0), (3, Strings.DoneWaiting, 0), (4, Strings.CloseProtected, 0), (4, Strings.CloseFocusUnknown, 0) })
+        foreach (var (column, text, margin) in new[] { (2, longest, 0), (3, Strings.DoneWaiting, 0), (4, Strings.CloseProtected, 0), (4, Strings.CloseFocusUnknown, 0),
+                     (2, Format.Text(Strings.RuleBusy, "100%", "100%"), 0), (3, Format.Text(Strings.DoneWouldEnd, "59 мин 59 с"), 0),
+                     (4, Strings.SlowOwnPriority, 0), (4, Strings.SlowProtected, 0), (4, Strings.EndNobodyAtScreen, 0) })
         {
             var natural = new System.Windows.Controls.TextBlock { Text = text, FontSize = 12, FontFamily = window.FontFamily };
             natural.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             Assert.True(natural.DesiredSize.Width + margin + 12 <= columns[column].Width, $"{text}: {natural.DesiredSize.Width} в {columns[column].Width}");
         }
+
+        page.BackgroundBox.IsChecked = false;
+        Assert.False(platform.Rules.Rules.IsBackgroundOn);
+        Assert.False(page.BackgroundBox.IsChecked);
+        page.BackgroundBox.IsChecked = true;
 
         // Программу выбирают из тех, что работают сейчас. Имя и путь слышны и диктору
         var box = page.ProgramBox;

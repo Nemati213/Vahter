@@ -27,6 +27,7 @@ internal static class AppServices
         services.AddSingleton<HistoryViewModel>();
         services.AddSingleton<UsageViewModel>();
         services.AddSingleton<RuleWatcher>();
+        services.AddSingleton<BackgroundWatcher>();
         services.AddSingleton<ICloseWarningView, CloseWarningView>();
         services.AddSingleton<RuleAlerts>();
         services.AddSingleton<RulesViewModel>();

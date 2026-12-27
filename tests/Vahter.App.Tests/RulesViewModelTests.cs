@@ -23,18 +23,21 @@ public sealed class RulesViewModelTests : IAsyncDisposable
     private readonly RulesViewModel _model;
     private readonly RuleCloser _closer;
     private readonly RuleWatcher _watcher;
+    private readonly BackgroundWatcher _background;
 
     public RulesViewModelTests()
     {
         var rules = _platform.Rules;
         _closer = _platform.CreateCloser(_time);
         _watcher = new RuleWatcher(_platform, rules, _platform, rules, rules, _platform.CreateForecaster(), _closer, _time);
+        _background = new BackgroundWatcher(_platform, rules, _platform, rules, rules, _platform.CreateSlowForecaster(), _time);
         _model = CreateModel(_agreed);
     }
 
     public ValueTask DisposeAsync()
     {
         _model.Dispose();
+        _background.Dispose();
         _watcher.Dispose();
         return _closer.DisposeAsync();
     }
@@ -50,6 +53,63 @@ public sealed class RulesViewModelTests : IAsyncDisposable
 
         _model.IsGrowthOn = false;
         Assert.False(_platform.Rules.Rules.IsGrowthOn);
+    }
+
+    [Fact]
+    public void Background_trial_is_on_says_it_changes_nothing_and_switches_off()
+    {
+        _model.SetShown(true);
+
+        Assert.True(_model.IsBackgroundOn);
+        Assert.StartsWith("Процессор занят на 85% и больше 10 с подряд.", RulesViewModel.BackgroundAbout, StringComparison.Ordinal);
+        Assert.Contains("ничего не меняет", RulesViewModel.BackgroundAbout, StringComparison.Ordinal);
+
+        _model.IsBackgroundOn = false;
+        Assert.Equal((false, true), (_platform.Rules.Rules.IsBackgroundOn, _platform.Rules.Rules.IsGrowthOn));
+
+        _platform.Rules.IsRefused = true;
+        _model.IsBackgroundOn = true;
+        Assert.False(_model.IsBackgroundOn);
+    }
+
+    [Fact]
+    public void Background_work_is_shown_with_who_started_it()
+    {
+        var note = new BackgroundNote { CpuPercent = 48.4, TotalCpuPercent = 96.7, StartedBy = "chat.exe", Slow = SlowForecast.WouldSlow };
+        _platform.Rules.Write(Trigger("node.exe") with { Close = null, Background = note });
+        _platform.Rules.Write(Trigger("node.exe") with
+        {
+            Close = null,
+            Background = note with { End = SlowEnd.CalmedDown, Lasted = TimeSpan.FromSeconds(200) },
+        });
+        _platform.Rules.Write(Trigger("other.exe"));
+        Open();
+
+        _model.Search = "chat";
+        Assert.Equal(["node.exe из chat.exe", "node.exe из chat.exe"], _model.Triggers.Select(row => row.NameText));
+        Assert.All(_model.Triggers, row => Assert.Equal("процессор 97%, у неё 48%", row.RuleText));
+        Assert.Equal([Format.Text(Strings.DoneWouldReturn, "3 мин 20 с"), Strings.DoneRecorded], _model.Triggers.Select(row => row.DoneText));
+        Assert.Equal([Strings.EndCalmedDown, Strings.SlowYes], _model.Triggers.Select(row => row.MayText));
+    }
+
+    [Fact]
+    public void Every_background_reason_has_its_own_words()
+    {
+        foreach (var slow in Enum.GetValues<SlowForecast>())
+            Write(slow, null);
+        foreach (var end in Enum.GetValues<SlowEnd>())
+            Write(SlowForecast.WouldSlow, end);
+        Open();
+
+        var words = _model.Triggers.Select(row => row.MayText).ToList();
+        Assert.Equal(Enum.GetValues<SlowForecast>().Length + Enum.GetValues<SlowEnd>().Length, words.Distinct().Count());
+        Assert.Equal(Enum.GetValues<SlowForecast>().Length - 1, words.Count(text => text.StartsWith("нет", StringComparison.Ordinal)));
+
+        void Write(SlowForecast slow, SlowEnd? end) => _platform.Rules.Write(Trigger($"{slow}{end}.exe") with
+        {
+            Close = null,
+            Background = new BackgroundNote { CpuPercent = 50, TotalCpuPercent = 90, Slow = slow, End = end },
+        });
     }
 
     [Fact]
@@ -142,7 +202,7 @@ public sealed class RulesViewModelTests : IAsyncDisposable
         _ui.RunUntil(() => _model.Triggers.Count == 1);
         var row = _model.Triggers[0];
         Assert.Equal(("chat.exe", "больше 1,0 ГБ дольше 1 мин", "2,9 ГБ", Chat), (row.NameText, row.RuleText, row.CommittedText, row.PathText));
-        Assert.Equal((Strings.DoneRecorded, Strings.CloseYes), (row.DoneText, row.CloseText));
+        Assert.Equal((Strings.DoneRecorded, Strings.CloseYes), (row.DoneText, row.MayText));
         Assert.Equal("", _model.EmptyText);
         Assert.Empty(_platform.Calls);
         Assert.False(_notice.IsOpen);
@@ -155,9 +215,9 @@ public sealed class RulesViewModelTests : IAsyncDisposable
             _platform.Rules.Write(Trigger($"{close}.exe") with { Close = close, GrowthBytes = 5L << 29 });
         Open();
 
-        Assert.Equal(Enum.GetValues<CloseForecast>().Length, _model.Triggers.Select(row => row.CloseText).Distinct().Count());
+        Assert.Equal(Enum.GetValues<CloseForecast>().Length, _model.Triggers.Select(row => row.MayText).Distinct().Count());
         Assert.All(_model.Triggers, row => Assert.Equal("выросла на 2,5 ГБ за час", row.RuleText));
-        Assert.All(_model.Triggers, row => Assert.Equal(row.NameText != "WouldClose.exe", row.CloseText.StartsWith("нет", StringComparison.Ordinal)));
+        Assert.All(_model.Triggers, row => Assert.Equal(row.NameText != "WouldClose.exe", row.MayText.StartsWith("нет", StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -216,7 +276,7 @@ public sealed class RulesViewModelTests : IAsyncDisposable
         Assert.Equal(Enum.GetValues<RuleStep>().Length, _model.Triggers.Select(row => row.DoneText).Distinct().Count());
 
         // Вопрос «можно ли закрыть» есть только у срабатывания
-        Assert.Equal("Triggered.exe", Assert.Single(_model.Triggers, row => row.CloseText.Length > 0).NameText);
+        Assert.Equal("Triggered.exe", Assert.Single(_model.Triggers, row => row.MayText.Length > 0).NameText);
     }
 
     [Fact]
@@ -255,7 +315,7 @@ public sealed class RulesViewModelTests : IAsyncDisposable
     }
 
     private RulesViewModel CreateModel(IDialogs dialogs) => new(
-        _platform.Rules, _platform.Rules, _watcher, _closer, new NoIcons(), dialogs, _notice, _ui, _time);
+        _platform.Rules, _platform.Rules, _watcher, _closer, _background, new NoIcons(), dialogs, _notice, _ui, _time);
 
     private static LimitRule Limit(string path, int minutes) =>
         new(ProgramIdentity.FromPath(path)!, 1L << 30, TimeSpan.FromMinutes(minutes), IsOn: true);

@@ -13,11 +13,11 @@ public sealed class RuleFilesTests : IDisposable
     public void Dispose() => _folder.Dispose();
 
     [Fact]
-    public void Without_a_file_only_growth_is_on()
+    public void Without_a_file_only_ready_rules_are_on()
     {
         var rules = new JsonRuleStore(_path).Get();
 
-        Assert.True(rules.IsGrowthOn);
+        Assert.True(rules is { IsGrowthOn: true, IsBackgroundOn: true });
         Assert.Empty(rules.Limits);
         Assert.False(File.Exists(_path));
     }
@@ -27,11 +27,11 @@ public sealed class RuleFilesTests : IDisposable
     {
         var first = Machine.Limit(Machine.Editor, 2, 10);
         var second = Machine.Limit(@"D:\Игры\игра.exe", 6, 5, isOn: false, RuleReaction.Close);
-        Assert.True(new JsonRuleStore(_path).TrySet(new RuleSet(false, [first, second], RuleReaction.Warn)));
+        Assert.True(new JsonRuleStore(_path).TrySet(new RuleSet(false, [first, second], RuleReaction.Warn, IsBackgroundOn: false)));
 
         var rules = new JsonRuleStore(_path).Get();
 
-        Assert.Equal((false, RuleReaction.Warn), (rules.IsGrowthOn, rules.OnGrowth));
+        Assert.Equal((false, RuleReaction.Warn, false), (rules.IsGrowthOn, rules.OnGrowth, rules.IsBackgroundOn));
         Assert.Equal([first, second], rules.Limits);
         Assert.Equal(_path, Assert.Single(Directory.GetFiles(Path.GetDirectoryName(_path)!)));
     }
@@ -45,7 +45,7 @@ public sealed class RuleFilesTests : IDisposable
 
         var rules = new JsonRuleStore(_path).Get();
 
-        Assert.Equal((true, RuleReaction.Record), (rules.IsGrowthOn, rules.OnGrowth));
+        Assert.Equal((true, RuleReaction.Record, true), (rules.IsGrowthOn, rules.OnGrowth, rules.IsBackgroundOn));
         Assert.Equal(RuleReaction.Record, Assert.Single(rules.Limits).Reaction);
     }
 
@@ -119,6 +119,27 @@ public sealed class RuleFilesTests : IDisposable
 
         Assert.False(store.TrySet(new RuleSet(false, [])));
         Assert.True(store.Get().IsGrowthOn);
+    }
+
+    [Fact]
+    public void Background_note_comes_back_whole()
+    {
+        var log = new JsonLinesRuleLog(_folder.PathTo("rules-log.jsonl"));
+        var start = new RuleTrigger
+        {
+            AtUtc = new DateTime(2026, 12, 27, 10, 0, 0, DateTimeKind.Utc),
+            ProgramName = "node.exe",
+            HeldFor = BackgroundRule.BusyFor,
+            PrivateBytes = 7,
+            WorkingSetBytes = 3,
+            Background = new BackgroundNote { CpuPercent = 48.6, TotalCpuPercent = 97, StartedBy = "чат.exe", Slow = SlowForecast.WouldSlow },
+        };
+        var end = start with { Background = start.Background with { End = SlowEnd.Opened, Lasted = TimeSpan.FromSeconds(95) } };
+        log.Write(start);
+        log.Write(end);
+
+        Assert.Equal([end, start], log.ReadRecent(10));
+        Assert.Null(log.ReadRecent(1)[0].Close);
     }
 
     [Fact]

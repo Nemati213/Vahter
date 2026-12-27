@@ -52,7 +52,7 @@ public sealed record RuleTrigger
 
     public string? ProgramPath { get; init; }
 
-    /// <summary>Предел своего правила. null: сработало готовое <see cref="GrowthRule"/>.</summary>
+    /// <summary>Предел своего правила. null: сработало готовое.</summary>
     public long? LimitBytes { get; init; }
 
     /// <summary>Сколько надо было продержаться выше предела.</summary>
@@ -66,10 +66,14 @@ public sealed record RuleTrigger
     /// <summary>Сколько было в оперативке: больше этого закрытие не освободило бы.</summary>
     public required long WorkingSetBytes { get; init; }
 
-    public required CloseForecast Close { get; init; }
+    /// <summary>null: запись не о закрытии, а о <see cref="Background"/>.</summary>
+    public CloseForecast? Close { get; init; }
 
     /// <summary>Что правило должно было сделать.</summary>
     public RuleReaction Reaction { get; init; }
 
     public RuleStep Step { get; init; }
+
+    /// <summary>Сработало <see cref="BackgroundRule"/>. null: одно из правил про память.</summary>
+    public BackgroundNote? Background { get; init; }
 }

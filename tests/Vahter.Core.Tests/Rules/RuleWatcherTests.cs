@@ -184,7 +184,7 @@ public sealed class RuleWatcherTests : IAsyncDisposable
         Assert.Empty(_machine.Killed);
     }
 
-    private CloseForecast Fire()
+    private CloseForecast? Fire()
     {
         _machine.Wait(TimeSpan.FromMinutes(1.5));
         return Assert.Single(_machine.Log).Close;

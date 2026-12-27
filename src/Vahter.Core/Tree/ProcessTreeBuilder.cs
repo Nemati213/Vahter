@@ -62,7 +62,7 @@ public sealed class ProcessTreeBuilder : IProcessTreeBuilder
         }
 
         Accumulate(roots, nodes.Count);
-        return new ProcessTree(roots, byKey);
+        return new ProcessTree(roots, byKey) { CpuPercent = MeasureAll(previous?.IdleTime, current.IdleTime, elapsed) };
     }
 
     private static int[] FindParents(List<ProcessNode> nodes, Dictionary<int, int> indexByPid)
@@ -119,6 +119,11 @@ public sealed class ProcessTreeBuilder : IProcessTreeBuilder
             }
         }
     }
+
+    private double? MeasureAll(long? idleBefore, long? idleNow, TimeSpan elapsed) =>
+        elapsed > TimeSpan.Zero && idleNow - idleBefore is { } idle
+            ? Math.Clamp(100 - (idle / ((double)elapsed.Ticks * _logicalProcessorCount) * 100), 0, 100)
+            : null;
 
     private ProcessMetrics Measure(ProcessSample now, ProcessSample? before, TimeSpan elapsed)
     {

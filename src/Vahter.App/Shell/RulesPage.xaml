@@ -22,7 +22,7 @@
                   Focusable="False"
                   HorizontalScrollBarVisibility="Disabled"
                   VerticalScrollBarVisibility="Auto">
-        <Grid Height="{Binding ViewportHeight, ElementName=Scroller}" MinHeight="620">
+        <Grid Height="{Binding ViewportHeight, ElementName=Scroller}" MinHeight="676">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
@@ -51,6 +51,15 @@
                               Style="{StaticResource ReactionBox}" />
                 </StackPanel>
                 <TextBlock Margin="28,0,0,0" Style="{StaticResource Secondary}" Text="{x:Static vm:RulesViewModel.GrowthAbout}" TextWrapping="Wrap" />
+                <CheckBox x:Name="BackgroundBox"
+                          Margin="0,4,0,0"
+                          HorizontalAlignment="Left"
+                          Content="{x:Static res:Strings.RuleBackground}"
+                          Cursor="Arrow"
+                          IsChecked="{Binding IsBackgroundOn}"
+                          Padding="0,5,8,6"
+                          Style="{StaticResource DefaultCheckBoxStyle}" />
+                <TextBlock Margin="28,0,0,0" Style="{StaticResource Secondary}" Text="{x:Static vm:RulesViewModel.BackgroundAbout}" TextWrapping="Wrap" />
             </StackPanel>
 
             <!-- Правил бывает много, а место нужно и списку внизу -->
@@ -228,11 +237,11 @@
                             </GridViewColumn>
                             <GridViewColumn Width="232">
                                 <GridViewColumn.Header>
-                                    <GridViewColumnHeader HorizontalContentAlignment="Left" Content="{x:Static res:Strings.ColumnWouldClose}" ToolTip="{x:Static res:Strings.TipWouldClose}" />
+                                    <GridViewColumnHeader HorizontalContentAlignment="Left" Content="{x:Static res:Strings.ColumnMay}" ToolTip="{x:Static res:Strings.TipMay}" />
                                 </GridViewColumn.Header>
                                 <GridViewColumn.CellTemplate>
                                     <DataTemplate>
-                                        <TextBlock Style="{StaticResource TextCell}" Text="{Binding CloseText, Mode=OneWay}" />
+                                        <TextBlock Style="{StaticResource TextCell}" Text="{Binding MayText, Mode=OneWay}" />
                                     </DataTemplate>
                                 </GridViewColumn.CellTemplate>
                             </GridViewColumn>

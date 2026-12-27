@@ -18,9 +18,13 @@ public enum RuleReaction
 /// <param name="IsGrowthOn">Включено ли готовое правило <see cref="GrowthRule"/>.</param>
 /// <param name="Limits">Свои правила, не больше одного на программу.</param>
 /// <param name="OnGrowth">Что делать по готовому правилу.</param>
-public sealed record RuleSet(bool IsGrowthOn, IReadOnlyList<LimitRule> Limits, RuleReaction OnGrowth = RuleReaction.Record)
+/// <param name="IsBackgroundOn">
+/// Включена ли проба <see cref="BackgroundRule"/>. Разрешения менять приоритеты этот флажок не даёт: оно будет отдельным.
+/// </param>
+public sealed record RuleSet(
+    bool IsGrowthOn, IReadOnlyList<LimitRule> Limits, RuleReaction OnGrowth = RuleReaction.Record, bool IsBackgroundOn = true)
 {
-    /// <summary>Готовое правило включено сразу, но только записывает: предупреждать и закрывать разрешает человек.</summary>
+    /// <summary>Готовые правила включены сразу, но только записывают: предупреждать и закрывать разрешает человек.</summary>
     public static readonly RuleSet Default = new(IsGrowthOn: true, []);
 
     /// <summary>Добавляет правило или заменяет прежнее для той же программы, не меняя его места.</summary>

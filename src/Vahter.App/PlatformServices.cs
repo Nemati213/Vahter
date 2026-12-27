@@ -58,6 +58,21 @@ internal static class PlatformServices
         services.AddSingleton<IScreenAttention>(_ => new ScreenAttention());
         services.AddSingleton(provider => new CloseForecaster(CreateRulePolicy(provider), provider.GetRequiredService<IScreenAttention>()));
 
+        // Правило про фон приоритет только читает: менять его ему нечем
+        services.AddSingleton<ISoundActivity>(_ => new SoundActivity());
+        services.AddSingleton(provider =>
+        {
+            var access = provider.GetRequiredService<IProcessAccess>();
+            return new SlowForecaster(CreateRulePolicy(provider), PriorityOf, provider.GetRequiredService<IScreenAttention>(),
+                provider.GetRequiredService<ISoundActivity>());
+
+            ProcessPriority? PriorityOf(ProcessKey key)
+            {
+                using var process = access.OpenVerified(key, ProcessRights.None);
+                return process?.GetPriority();
+            }
+        });
+
         // Свой контроллер: политика строже, а службы за ним нет
         services.AddSingleton(provider =>
         {

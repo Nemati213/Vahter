@@ -13,12 +13,13 @@ public sealed unsafe class ScreenAttention : IScreenAttention
     internal static readonly TimeSpan MaxIdle = TimeSpan.FromMinutes(5);
 
     public bool CanSeeWarning() =>
-        !DisplayState.IsOff
-        && !ForegroundReader.IsSessionLocked()
+        IsScreenVisible()
         && !ForegroundReader.IsSecureDesktop()
         && PInvoke.SHQueryUserNotificationState(out var state).Succeeded
         && IsVisibleIn(state)
         && GetIdleTime() <= MaxIdle;
+
+    public bool IsScreenVisible() => !DisplayState.IsOff && !ForegroundReader.IsSessionLocked();
 
     /// <summary>
     /// Поверх игры на весь экран и показа слайдов окно не видно или ему там не место. Обычное приложение на весь экран

@@ -8,4 +8,10 @@ public interface IScreenAttention
     /// Можно вызывать из любого потока.
     /// </summary>
     bool CanSeeWarning();
+
+    /// <summary>
+    /// Экран горит и не заблокирован. Игра и фильм на весь экран сюда входят, даже если мышь давно не трогали.
+    /// Можно вызывать из любого потока.
+    /// </summary>
+    bool IsScreenVisible();
 }

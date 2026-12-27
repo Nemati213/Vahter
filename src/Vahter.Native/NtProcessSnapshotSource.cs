@@ -46,7 +46,8 @@ public sealed unsafe class NtProcessSnapshotSource : IProcessSnapshotSource, IDi
             var length = Query();
             var timestamp = _time.GetTimestamp();
             var capturedAt = _time.GetUtcNow().UtcDateTime;
-            return new ProcessSnapshot(capturedAt, timestamp, Parse(length));
+            var processes = Parse(length, out var idleTime);
+            return new ProcessSnapshot(capturedAt, timestamp, processes) { IdleTime = idleTime };
         }
     }
 
@@ -81,8 +82,9 @@ public sealed unsafe class NtProcessSnapshotSource : IProcessSnapshotSource, IDi
         }
     }
 
-    private List<ProcessSample> Parse(uint length)
+    private List<ProcessSample> Parse(uint length, out long? idleTime)
     {
+        idleTime = null;
         var samples = new List<ProcessSample>(_names.Count + 16);
         _nextNames.Clear();
 
@@ -97,8 +99,11 @@ public sealed unsafe class NtProcessSnapshotSource : IProcessSnapshotSource, IDi
             if (threadBytes > length - offset - (uint)sizeof(SystemProcessInformation))
                 throw Corrupted();
 
+            // Бездействие система показывает как процесс с PID 0: его время это простой всех ядер
             if (process->UniqueProcessId != 0)
                 samples.Add(ToSample(process, start, length));
+            else
+                idleTime = process->KernelTime;
 
             var next = process->NextEntryOffset;
             if (next == 0)

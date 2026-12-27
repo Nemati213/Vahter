@@ -203,7 +203,7 @@ internal sealed class FakeCloseWarning : ICloseWarningView
 }
 
 /// <summary>Правила и всё, что им нужно: хранилище, записи, активное окно, экран и политика.</summary>
-internal sealed class FakeRules : IRuleStore, IRuleLog, IFocusSource, IProtectionPolicy, IScreenAttention
+internal sealed class FakeRules : IRuleStore, IRuleLog, IFocusSource, IProtectionPolicy, IScreenAttention, ISoundActivity
 {
     private readonly List<RuleTrigger> _written = [];
 
@@ -251,6 +251,10 @@ internal sealed class FakeRules : IRuleStore, IRuleLog, IFocusSource, IProtectio
     public ProtectionVerdict Check(ProcessKey key, ProcessAction action) => Verdict;
 
     public bool CanSeeWarning() => true;
+
+    public bool IsScreenVisible() => true;
+
+    public IReadOnlySet<int>? GetProcessIds() => new HashSet<int>();
 }
 
 internal sealed class ManualTime : TimeProvider
@@ -355,12 +359,15 @@ internal sealed class FakePlatform
         services.AddSingleton<IRuleLog>(Rules);
         services.AddSingleton<IFocusSource>(Rules);
         services.AddSingleton(CreateForecaster());
+        services.AddSingleton(CreateSlowForecaster());
         services.AddSingleton(provider => CreateCloser(provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<Func<RefusalReason, string>>(_ => reason => $"<{reason}>");
     }
 
     public CloseForecaster CreateForecaster() => new(Rules, Rules);
+
+    public SlowForecaster CreateSlowForecaster() => new(Rules, _ => ProcessPriority.Normal, Rules, Rules);
 
     /// <summary>Закрывает понарошку: просьбы попадают в <see cref="Calls"/>.</summary>
     public RuleCloser CreateCloser(TimeProvider time) => new(this, CreateForecaster(), Rules, RuleTexts.NameOf, time);

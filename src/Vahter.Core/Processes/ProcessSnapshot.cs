@@ -7,4 +7,8 @@ namespace Vahter.Core.Processes;
 public sealed record ProcessSnapshot(
     DateTime CapturedAtUtc,
     long Timestamp,
-    IReadOnlyList<ProcessSample> Processes);
+    IReadOnlyList<ProcessSample> Processes)
+{
+    /// <summary>Сколько все ядра вместе простояли без дела, единицы по 100 нс. Счётчик накопительный. null: неизвестно.</summary>
+    public long? IdleTime { get; init; }
+}

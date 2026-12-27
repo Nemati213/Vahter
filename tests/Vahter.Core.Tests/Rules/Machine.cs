@@ -31,12 +31,15 @@ internal sealed class RuleTime : TimeProvider
 
 /// <summary>Компьютер, где тест сам решает, кто сколько занял. Кадры идут по-настоящему: дерево, программы, правила.</summary>
 internal sealed class Machine
-    : IProcessMonitor, IFocusSource, IProcessDescriber, IProtectionPolicy, IRuleStore, IRuleLog, IScreenAttention, IProcessController
+    : IProcessMonitor, IFocusSource, IProcessDescriber, IProtectionPolicy, IRuleStore, IRuleLog, IScreenAttention, ISoundActivity, IProcessController
 {
     public const string Editor = @"C:\Apps\Editor\editor.exe";
 
     private readonly List<ProcessSample> _processes = [];
     private readonly Dictionary<ProcessKey, string> _paths = [];
+    private readonly Dictionary<ProcessKey, double> _loads = [];
+    private ProcessSnapshot? _previous;
+    private long _idle;
 
     public event Action<MonitorFrame>? FrameReady;
 
@@ -58,6 +61,17 @@ internal sealed class Machine
 
     /// <summary>Видит ли человек экран.</summary>
     public bool IsWatched { get; set; } = true;
+
+    public bool IsScreenOn { get; set; } = true;
+
+    /// <summary>У кого идёт звук. null: Windows не отвечает.</summary>
+    public HashSet<int>? Sounding { get; set; } = [];
+
+    /// <summary>У кого приоритет не обычный.</summary>
+    public Dictionary<ProcessKey, ProcessPriority?> Priorities { get; } = [];
+
+    /// <summary>Сколько процессора забирают те, кого в снимках не видно, в процентах.</summary>
+    public double HiddenLoad { get; set; }
 
     /// <summary>Кого просили закрыть и по чьей команде.</summary>
     public List<(ProcessKey Root, ActionInitiator By, bool Confirmed)> Killed { get; } = [];
@@ -94,29 +108,60 @@ internal sealed class Machine
         _processes[i] = _processes[i] with { PrivateBytes = Gigabytes(gigabytes), WorkingSetBytes = Gigabytes(gigabytes) / 2 };
     }
 
-    public void Close(ProcessKey key) => _processes.RemoveAll(x => x.Key == key);
+    /// <summary>С этого момента процесс забирает столько процессора, в процентах всей машины.</summary>
+    public void Load(ProcessKey key, double percent) => _loads[key] = percent;
+
+    public void Close(ProcessKey key)
+    {
+        _processes.RemoveAll(x => x.Key == key);
+        _loads.Remove(key);
+    }
+
+    public ProcessPriority? PriorityOf(ProcessKey key) => Priorities.GetValueOrDefault(key, ProcessPriority.Normal);
 
     public void Focus(FocusSample sample) => Observed?.Invoke(sample);
 
     /// <summary>Идёт столько времени, кадр раз в пять секунд.</summary>
-    public void Wait(TimeSpan time)
+    public void Wait(TimeSpan time) => Wait(time, TimeSpan.FromSeconds(5));
+
+    public void Wait(TimeSpan time, TimeSpan step)
     {
-        for (var passed = TimeSpan.Zero; passed < time; passed += TimeSpan.FromSeconds(5))
+        for (var passed = TimeSpan.Zero; passed < time; passed += step)
         {
-            Time.Advance(TimeSpan.FromSeconds(5));
+            Time.Advance(step);
             Show();
         }
     }
 
     public void Show()
     {
+        Work();
         LastFrame = Frame();
+        _previous = Snapshot();
         FrameReady?.Invoke(LastFrame);
     }
 
+    /// <summary>Процессы работали с прошлого кадра: счётчики времени идут вперёд.</summary>
+    private void Work()
+    {
+        if (_previous is null)
+            return;
+
+        var passed = Time.GetTimestamp() - _previous.Timestamp;
+        for (var i = 0; i < _processes.Count; i++)
+        {
+            var used = (long)(passed * _loads.GetValueOrDefault(_processes[i].Key) / 100);
+            _processes[i] = _processes[i] with { UserTime = _processes[i].UserTime + used };
+        }
+
+        _idle += (long)(passed * Math.Max(0, 100 - _loads.Values.Sum() - HiddenLoad) / 100);
+    }
+
+    private ProcessSnapshot Snapshot() => new(Time.Now, Time.GetTimestamp(), [.. _processes]) { IdleTime = _idle };
+
     public MonitorFrame Frame()
     {
-        var tree = new ProcessTreeBuilder(Time, 1).Build(null, new ProcessSnapshot(Time.Now, Time.GetTimestamp(), [.. _processes]));
+        var tree = new ProcessTreeBuilder(Time, 1).Build(_previous, Snapshot());
         return new MonitorFrame(
             Time.Now,
             tree,
@@ -155,6 +200,10 @@ internal sealed class Machine
     }
 
     public bool CanSeeWarning() => IsWatched;
+
+    public bool IsScreenVisible() => IsScreenOn;
+
+    public IReadOnlySet<int>? GetProcessIds() => Sounding;
 
     public TreeResult KillTree(ProcessKey root, ActionInitiator by, bool confirmed = false)
     {

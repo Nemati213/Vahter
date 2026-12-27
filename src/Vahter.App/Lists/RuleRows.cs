@@ -9,17 +9,77 @@ namespace Vahter.App.Lists;
 internal static class RuleTexts
 {
     /// <summary>Что случилось: одинаково в списке, в уведомлении и в окне отмены.</summary>
-    public static string Of(RuleTrigger trigger) => trigger.LimitBytes is { } limit
-        ? Limit(limit, trigger.HeldFor)
-        : Format.Text(Strings.RuleGrown, Format.Bytes(trigger.GrowthBytes));
+    public static string Of(RuleTrigger trigger) => trigger switch
+    {
+        { Background: { } note } => Format.Text(Strings.RuleBusy, Whole(note.TotalCpuPercent), Whole(note.CpuPercent)),
+        { LimitBytes: { } limit } => Limit(limit, trigger.HeldFor),
+        _ => Format.Text(Strings.RuleGrown, Format.Bytes(trigger.GrowthBytes)),
+    };
 
     public static string Limit(long bytes, TimeSpan holdFor) =>
         Format.Text(Strings.RuleLimit, Format.Bytes(bytes), Format.Minutes(holdFor));
+
+    /// <summary>О ком запись. Сборка узнаётся не по своему имени, а по тому, кто её запустил.</summary>
+    public static string Who(RuleTrigger trigger) => trigger.Background?.StartedBy is { } program
+        ? Format.Text(Strings.JobOfProgram, trigger.ProgramName, program)
+        : trigger.ProgramName;
+
+    /// <summary>Что Vahter сделал.</summary>
+    public static string Done(RuleTrigger trigger) => trigger switch
+    {
+        { Background: { End: SlowEnd.Exited } note } => Format.Text(Strings.DoneWouldEnd, Format.Duration(note.Lasted)),
+        { Background: { End: not null } note } => Format.Text(Strings.DoneWouldReturn, Format.Duration(note.Lasted)),
+        { Step: RuleStep.Closed } => Strings.DoneClosed,
+        { Step: RuleStep.PartlyClosed } => Strings.DonePartly,
+        { Step: RuleStep.NotClosed } => Strings.DoneFailed,
+        { Step: RuleStep.Cancelled } => Strings.DoneCancelled,
+        { Reaction: RuleReaction.Warn } => Strings.DoneWarned,
+        { Reaction: RuleReaction.Close } => Strings.DoneWaiting,
+        _ => Strings.DoneRecorded,
+    };
+
+    /// <summary>Можно ли было вмешаться, а в записи о конце: почему пора вернуть как было.</summary>
+    public static string May(RuleTrigger trigger) => trigger switch
+    {
+        { Background.End: { } end } => end switch
+        {
+            SlowEnd.CalmedDown => Strings.EndCalmedDown,
+            SlowEnd.Opened => Strings.EndOpened,
+            SlowEnd.NobodyAtScreen => Strings.EndNobodyAtScreen,
+            SlowEnd.Sound => Strings.EndSound,
+            SlowEnd.Exited => Strings.EndExited,
+            _ => Strings.EndSlept,
+        },
+        { Background.Slow: var slow } => slow switch
+        {
+            SlowForecast.WouldSlow => Strings.SlowYes,
+            SlowForecast.OwnPriority => Strings.SlowOwnPriority,
+            SlowForecast.NobodyAtScreen => Strings.CloseNobodyWatching,
+            SlowForecast.FocusUnknown => Strings.CloseFocusUnknown,
+            SlowForecast.InUse => Strings.CloseInUse,
+            SlowForecast.Sound => Strings.SlowSound,
+            SlowForecast.SoundUnknown => Strings.SlowSoundUnknown,
+            _ => Strings.SlowProtected,
+        },
+        { Step: not RuleStep.Triggered } => "",
+        _ => trigger.Close switch
+        {
+            CloseForecast.WouldClose => Strings.CloseYes,
+            CloseForecast.EnoughMemory => Strings.CloseEnoughMemory,
+            CloseForecast.NobodyWatching => Strings.CloseNobodyWatching,
+            CloseForecast.InUse => Strings.CloseInUse,
+            CloseForecast.FocusUnknown => Strings.CloseFocusUnknown,
+            CloseForecast.ManyInside => Strings.CloseManyInside,
+            _ => Strings.CloseProtected,
+        },
+    };
 
     /// <summary>Как правило названо в журнале действий.</summary>
     public static string NameOf(LimitRule? limit) => limit is null
         ? Strings.RuleGrowth
         : Format.Text(Strings.RuleName, limit.Program.Name, Limit(limit.Bytes, limit.HoldFor));
+
+    private static string Whole(double percent) => Format.Percent(Math.Round(percent));
 }
 
 /// <summary>Своё правило в списке. Флажок и кнопка просят об изменении, а строку меняет уже сохранённое правило.</summary>
@@ -112,7 +172,7 @@ public sealed class TriggerRow(RuleTrigger key, IIconLoader icons) : IconRow(ico
 
     public string ResidentText { get; private set => SetProperty(ref field, value); } = "";
 
-    public string CloseText { get; private set => SetProperty(ref field, value); } = "";
+    public string MayText { get; private set => SetProperty(ref field, value); } = "";
 
     public string PathText { get; private set => SetProperty(ref field, value); } = "";
 
@@ -121,34 +181,13 @@ public sealed class TriggerRow(RuleTrigger key, IIconLoader icons) : IconRow(ico
         var trigger = data.Trigger;
         Path = trigger.ProgramPath;
         PathText = trigger.ProgramPath ?? Strings.PathUnknown;
-        NameText = trigger.ProgramName;
+        NameText = RuleTexts.Who(trigger);
         WhenText = data.WhenText;
         RuleText = RuleTexts.Of(trigger);
-        DoneText = trigger.Step switch
-        {
-            RuleStep.Closed => Strings.DoneClosed,
-            RuleStep.PartlyClosed => Strings.DonePartly,
-            RuleStep.NotClosed => Strings.DoneFailed,
-            RuleStep.Cancelled => Strings.DoneCancelled,
-            _ => trigger.Reaction switch
-            {
-                RuleReaction.Warn => Strings.DoneWarned,
-                RuleReaction.Close => Strings.DoneWaiting,
-                _ => Strings.DoneRecorded,
-            },
-        };
+        DoneText = RuleTexts.Done(trigger);
         CommittedText = Format.Bytes(trigger.PrivateBytes);
         ResidentText = Format.Bytes(trigger.WorkingSetBytes);
-        CloseText = trigger.Step != RuleStep.Triggered ? "" : trigger.Close switch
-        {
-            CloseForecast.WouldClose => Strings.CloseYes,
-            CloseForecast.EnoughMemory => Strings.CloseEnoughMemory,
-            CloseForecast.NobodyWatching => Strings.CloseNobodyWatching,
-            CloseForecast.InUse => Strings.CloseInUse,
-            CloseForecast.FocusUnknown => Strings.CloseFocusUnknown,
-            CloseForecast.ManyInside => Strings.CloseManyInside,
-            _ => Strings.CloseProtected,
-        };
+        MayText = RuleTexts.May(trigger);
         SpokenName = $"{WhenText}, {NameText}, {RuleText}, {DoneText}";
         RefreshIcon();
     }

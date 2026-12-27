@@ -702,6 +702,12 @@
   <data name="RuleGrowthAbout" xml:space="preserve">
     <value>Выделенная память выросла на {0} ГБ за час, и это держится {1}. Первые {2} после запуска не в счёт</value>
   </data>
+  <data name="RuleBackground" xml:space="preserve">
+    <value>Не давать фону тормозить</value>
+  </data>
+  <data name="RuleBackgroundAbout" xml:space="preserve">
+    <value>Процессор занят на {0} и больше {1} подряд. Пока это проба: Vahter записывает, какую тяжёлую фоновую работу притормозил бы, и ничего не меняет</value>
+  </data>
   <data name="RulesOwn" xml:space="preserve">
     <value>Свои правила</value>
   </data>
@@ -710,6 +716,12 @@
   </data>
   <data name="RuleGrown" xml:space="preserve">
     <value>выросла на {0} за час</value>
+  </data>
+  <data name="RuleBusy" xml:space="preserve">
+    <value>процессор {0}, у неё {1}</value>
+  </data>
+  <data name="JobOfProgram" xml:space="preserve">
+    <value>{0} из {1}</value>
   </data>
   <data name="RuleRemove" xml:space="preserve">
     <value>Убрать правило для {0}</value>
@@ -744,14 +756,14 @@
   <data name="ColumnRule" xml:space="preserve">
     <value>Что случилось</value>
   </data>
-  <data name="ColumnWouldClose" xml:space="preserve">
-    <value>Можно ли закрыть</value>
+  <data name="ColumnMay" xml:space="preserve">
+    <value>Можно ли вмешаться</value>
   </data>
   <data name="TipWouldFree" xml:space="preserve">
     <value>Сколько было в оперативке. Больше этого закрытие не освободило бы, обычно выходит меньше: общее у нескольких процессов посчитано несколько раз</value>
   </data>
-  <data name="TipWouldClose" xml:space="preserve">
-    <value>Можно ли было закрыть программу в ту минуту. Нельзя, если памяти хватает, если вы в программе работаете или если предупреждение никто бы не увидел</value>
+  <data name="TipMay" xml:space="preserve">
+    <value>Можно ли было закрыть или притормозить программу в ту минуту. Закрыть нельзя, если памяти хватает, если вы в ней работаете или если предупреждение никто бы не увидел. Притормозить нельзя то, в чём вы работаете, и то, где идёт звук</value>
   </data>
   <data name="CloseYes" xml:space="preserve">
     <value>да</value>
@@ -770,6 +782,39 @@
   </data>
   <data name="CloseProtected" xml:space="preserve">
     <value>нет, сам Vahter её не закрывает</value>
+  </data>
+  <data name="SlowYes" xml:space="preserve">
+    <value>да, притормозить</value>
+  </data>
+  <data name="SlowProtected" xml:space="preserve">
+    <value>нет, сам Vahter её не трогает</value>
+  </data>
+  <data name="SlowOwnPriority" xml:space="preserve">
+    <value>нет, приоритет уже не обычный</value>
+  </data>
+  <data name="SlowSound" xml:space="preserve">
+    <value>нет, в ней шёл звук</value>
+  </data>
+  <data name="SlowSoundUnknown" xml:space="preserve">
+    <value>нет, неизвестно, есть ли звук</value>
+  </data>
+  <data name="EndCalmedDown" xml:space="preserve">
+    <value>процессор освободился</value>
+  </data>
+  <data name="EndOpened" xml:space="preserve">
+    <value>вы её открыли</value>
+  </data>
+  <data name="EndNobodyAtScreen" xml:space="preserve">
+    <value>экран погас или заблокирован</value>
+  </data>
+  <data name="EndSound" xml:space="preserve">
+    <value>в ней начался звук</value>
+  </data>
+  <data name="EndExited" xml:space="preserve">
+    <value>работа закончилась</value>
+  </data>
+  <data name="EndSlept" xml:space="preserve">
+    <value>ноутбук уснул</value>
   </data>
   <data name="RuleName" xml:space="preserve">
     <value>{0}: {1}</value>
@@ -809,6 +854,12 @@
   </data>
   <data name="DoneRecorded" xml:space="preserve">
     <value>записал</value>
+  </data>
+  <data name="DoneWouldReturn" xml:space="preserve">
+    <value>вернул бы через {0}</value>
+  </data>
+  <data name="DoneWouldEnd" xml:space="preserve">
+    <value>кончилась через {0}</value>
   </data>
   <data name="DoneWarned" xml:space="preserve">
     <value>предупредил</value>

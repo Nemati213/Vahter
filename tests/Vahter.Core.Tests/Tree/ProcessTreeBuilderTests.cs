@@ -69,6 +69,23 @@ public sealed class ProcessTreeBuilderTests
         Assert.False(builder.Build(second, second).Node(10).Own.HasRates);
     }
 
+    [Theory]
+    [InlineData(0.0, 100)] // ни одно ядро не простаивало
+    [InlineData(0.5, 75)]
+    [InlineData(2.0, 0)]
+    [InlineData(2.1, 0)] // счётчик и часы сняты не в один миг
+    public void Load_of_the_machine_is_what_was_not_idle(double idleSeconds, double expected)
+    {
+        var builder = Builder(cores: 2);
+        var first = Snapshot(1, Process(10, 0, 100)) with { IdleTime = 500 };
+        var second = Snapshot(2, Process(10, 0, 100)) with { IdleTime = 500 + (long)(idleSeconds * TimeSpan.TicksPerSecond) };
+
+        Assert.Equal(expected, builder.Build(first, second).CpuPercent!.Value, 3);
+        Assert.Null(builder.Build(null, second).CpuPercent);
+        Assert.Null(builder.Build(first with { IdleTime = null }, second).CpuPercent);
+        Assert.Null(builder.Build(second, second).CpuPercent);
+    }
+
     [Fact]
     public void Long_gap_is_averaged_over_the_whole_gap()
     {

@@ -44,7 +44,10 @@ GetSystemMetrics
 GetTokenInformation
 GetWindowThreadProcessId
 GUID_CONSOLE_DISPLAY_STATE
+IAudioSessionControl2
+IAudioSessionManager2
 IDI_APPLICATION
+IMMDeviceEnumerator
 ImpersonateNamedPipeClient
 IsProcessCritical
 K32GetPerformanceInfo
@@ -52,6 +55,7 @@ KillTimer
 LoadIcon
 LoadImage
 LocalFree
+MMDeviceEnumerator
 NIN_BALLOONUSERCLICK
 NIN_SELECT
 NOTIFYICON_VERSION_4
