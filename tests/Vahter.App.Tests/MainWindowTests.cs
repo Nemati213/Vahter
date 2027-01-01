@@ -21,6 +21,7 @@ using Vahter.Core.Monitoring;
 using Vahter.Core.Programs;
 using Vahter.Core.Protection;
 using Vahter.Core.Rules;
+using Vahter.Core.Startup;
 using Vahter.Tests.Shared;
 using Wpf.Ui.Controls;
 
@@ -95,6 +96,7 @@ public sealed class MainWindowTests
         CheckScrollCorner(window.ProcessList);
         CheckScrollCorner(window.ProgramList);
         ShowHistory(platform, window, model);
+        ShowStartup(platform, window, model);
         FollowTheRow(platform, window, model);
         RestWhileHidden(platform, window, model);
         platform.Show(new MonitorFrame(DateTime.UtcNow, tree, [program], new MemoryStatus(100, 50, 50, 100), MemoryPressure.None));
@@ -297,6 +299,56 @@ public sealed class MainWindowTests
         void ShowMany(int count) => platform.Show(new MonitorFrame(
             DateTime.UtcNow, Tree.Of(Enumerable.Range(100, count).Select(pid => (pid, 0, $"p{pid}.exe", 1000 - pid)).ToArray()), [],
             new MemoryStatus(100, 50, 50, 100), MemoryPressure.None));
+    }
+
+    private static void ShowStartup(FakePlatform platform, MainWindow window, MainWindowViewModel model)
+    {
+        platform.Startup.Entries = [.. Enumerable.Range(0, 40).Select(i => new StartupEntry
+        {
+            Place = (StartupPlace)(i % Enum.GetValues<StartupPlace>().Length),
+            RawName = $"raw{i}",
+            Location = "here",
+            Name = $"Программа {i}",
+            IsOn = i % 2 == 0,
+            IsFileMissing = i == 4,
+            ProgramKeys = [$"K{i}"],
+        })];
+        model.PageIndex = 5;
+        WaitFor(() => model.Startup.Rows.Count == 40);
+        Assert.Equal("Автозагрузка", window.TitleText.Text);
+        Assert.False(window.ProcessList.IsVisible);
+        var list = window.StartupPage.List;
+        foreach (var (width, height) in new[] { (720.0, 480.0), (1200, 760) })
+        {
+            (window.Width, window.Height) = (width, height);
+            Settle();
+            window.UpdateLayout();
+            Assert.True(list.IsVisible && list.ActualHeight >= 90, $"{width}: список {list.ActualHeight}");
+        }
+
+        // Состояние и место видны целиком: ради них страницу и открывают
+        var columns = ((System.Windows.Controls.GridView)list.View).Columns;
+        var texts = Enum.GetValues<StartupPlace>().Select(place => (4, Lists.StartupRow.NameOf(place), 16))
+            .Concat([(1, Strings.StartupOn, 0), (1, Strings.StartupOff, 0), (1, Strings.StartupOnce, 0), (3, Strings.StartupNotRunning, 0)]);
+        foreach (var (column, text, margin) in texts)
+        {
+            var natural = new System.Windows.Controls.TextBlock { Text = text, FontSize = 12, FontFamily = window.FontFamily };
+            natural.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            Assert.True(natural.DesiredSize.Width + margin + 12 <= columns[column].Width, $"{text}: {natural.DesiredSize.Width} в {columns[column].Width}");
+        }
+
+        foreach (var column in Enumerable.Range(0, columns.Count))
+        {
+            var header = (System.Windows.Controls.GridViewColumnHeader)columns[column].Header;
+            var natural = new System.Windows.Controls.TextBlock { Text = (string)header.Content, FontSize = header.FontSize, FontFamily = window.FontFamily };
+            natural.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            Assert.True(natural.DesiredSize.Width + header.Padding.Left + header.Padding.Right <= columns[column].Width, $"{header.Content} не помещается");
+        }
+
+        // Страница только показывает: нажать, отметить или вписать на ней нечего
+        Assert.DoesNotContain(Descendants(window.StartupPage).OfType<System.Windows.Controls.Primitives.ButtonBase>(),
+            x => x is not System.Windows.Controls.GridViewColumnHeader && x.TemplatedParent is not System.Windows.Controls.Primitives.ScrollBar);
+        model.PageIndex = 0;
     }
 
     private static void ShowUsage(MainWindow window, MainWindowViewModel model)
@@ -662,7 +714,7 @@ public sealed class MainWindowTests
 
         // Настройки читаются при открытии страницы
         platform.Autostart.State = AutostartState.BlockedInWindows;
-        model.PageIndex = 5;
+        model.PageIndex = 6;
         Settle();
         window.UpdateLayout();
         Assert.True(model.Settings.IsAutostart);

@@ -14,6 +14,7 @@ using Vahter.Core.Processes;
 using Vahter.Core.Programs;
 using Vahter.Core.Protection;
 using Vahter.Core.Rules;
+using Vahter.Core.Startup;
 using Vahter.Core.Suspension;
 using Vahter.Core.Tree;
 using Vahter.Core.Usage;
@@ -21,6 +22,7 @@ using Vahter.Native;
 using Vahter.Native.Desktop;
 using Vahter.Native.Focus;
 using Vahter.Native.Pipes;
+using Vahter.Native.Startup;
 
 namespace Vahter.App;
 
@@ -142,6 +144,7 @@ internal static class PlatformServices
             provider.GetRequiredService<TimeProvider>()));
 
         services.AddSingleton<ITrayIcon>(_ => new TrayIcon());
+        services.AddSingleton<IStartupSource>(_ => new StartupSource());
         services.AddSingleton<IAutostart>(_ => new RunKeyAutostart(Environment.ProcessPath!));
         services.AddSingleton<IAppSettings>(_ => new JsonAppSettings(GetDataFile(dataFolder, "settings.json")));
 

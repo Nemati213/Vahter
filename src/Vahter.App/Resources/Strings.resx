@@ -672,6 +672,84 @@
   <data name="TipShare" xml:space="preserve">
     <value>Вся ширина это самое долгое известное время за этот период. Тёмная часть: окно активно, светлая: просто запущена</value>
   </data>
+  <data name="PageStartup" xml:space="preserve">
+    <value>Автозагрузка</value>
+  </data>
+  <data name="StartupAbout" xml:space="preserve">
+    <value>Что запускается само при входе в Windows. Vahter здесь только показывает и ничего не меняет. Служб и задач самой Windows в списке нет</value>
+  </data>
+  <data name="StartupReading" xml:space="preserve">
+    <value>Читаю автозагрузку…</value>
+  </data>
+  <data name="StartupEmpty" xml:space="preserve">
+    <value>В автозагрузке ничего нет</value>
+  </data>
+  <data name="StartupSummary" xml:space="preserve">
+    <value>Включено {0} из {1}</value>
+  </data>
+  <data name="StartupSummaryNow" xml:space="preserve">
+    <value>Включено {0} из {1}. Из включённых сейчас работают {2}, вместе занимают в оперативке {3}</value>
+  </data>
+  <data name="StartupUnread" xml:space="preserve">
+    <value>Прочитать не удалось: {0}. Там может быть что-то ещё</value>
+  </data>
+  <data name="StartupUserRegistry" xml:space="preserve">
+    <value>реестр, только для вас</value>
+  </data>
+  <data name="StartupMachineRegistry" xml:space="preserve">
+    <value>реестр, для всех</value>
+  </data>
+  <data name="StartupUserFolder" xml:space="preserve">
+    <value>папка «Автозагрузка»</value>
+  </data>
+  <data name="StartupCommonFolder" xml:space="preserve">
+    <value>общая папка «Автозагрузка»</value>
+  </data>
+  <data name="StartupStoreApp" xml:space="preserve">
+    <value>приложение из Магазина</value>
+  </data>
+  <data name="StartupScheduler" xml:space="preserve">
+    <value>планировщик заданий</value>
+  </data>
+  <data name="StartupPolicy" xml:space="preserve">
+    <value>политика Windows</value>
+  </data>
+  <data name="StartupOn" xml:space="preserve">
+    <value>включено</value>
+  </data>
+  <data name="StartupOff" xml:space="preserve">
+    <value>выключено</value>
+  </data>
+  <data name="StartupOnce" xml:space="preserve">
+    <value>один раз</value>
+  </data>
+  <data name="StartupNoFile" xml:space="preserve">
+    <value>файла нет</value>
+  </data>
+  <data name="StartupNotRunning" xml:space="preserve">
+    <value>не работает</value>
+  </data>
+  <data name="ColumnStartupState" xml:space="preserve">
+    <value>Состояние</value>
+  </data>
+  <data name="TipStartupState" xml:space="preserve">
+    <value>«Один раз»: запустится при следующем входе, и запись исчезнет</value>
+  </data>
+  <data name="TipStartupResident" xml:space="preserve">
+    <value>Сколько программа со всем, что она запустила, занимает прямо сейчас. Прочерк: по файлу не понять, какая программа внутри</value>
+  </data>
+  <data name="ColumnStartupPlace" xml:space="preserve">
+    <value>Откуда</value>
+  </data>
+  <data name="ColumnCompany" xml:space="preserve">
+    <value>Издатель</value>
+  </data>
+  <data name="TipCompany" xml:space="preserve">
+    <value>Так в файле назвал себя тот, кто его сделал. Это не проверка подписи</value>
+  </data>
+  <data name="ColumnCommand" xml:space="preserve">
+    <value>Что запускается</value>
+  </data>
   <data name="PageSettings" xml:space="preserve">
     <value>Настройки</value>
   </data>

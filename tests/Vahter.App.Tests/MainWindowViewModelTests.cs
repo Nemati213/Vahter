@@ -64,7 +64,7 @@ public sealed class MainWindowViewModelTests : IAsyncDisposable
         Assert.Equal("Заморожен частично", model.Processes[0].StateText);
         Assert.Equal("Разморозить", model.FreezeText);
         Assert.True(model.SuspendRestCommand.CanExecute(null));
-        model.PageIndex = 5;
+        model.PageIndex = 6;
         Assert.False(model.CanSuspendRest);
         model.PageIndex = 0;
         Assert.True(model.CanSuspendRest);

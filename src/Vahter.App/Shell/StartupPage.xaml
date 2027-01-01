@@ -1,0 +1,142 @@
+<UserControl x:Class="Vahter.App.Shell.StartupPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:res="clr-namespace:Vahter.App.Resources"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             Focusable="False">
+    <!-- В низком окне страница прокручивается, а список сохраняет свою высоту -->
+    <ScrollViewer x:Name="Scroller"
+                  Margin="12,0,4,0"
+                  CanContentScroll="False"
+                  Focusable="False"
+                  HorizontalScrollBarVisibility="Disabled"
+                  VerticalScrollBarVisibility="Auto">
+        <Grid Height="{Binding ViewportHeight, ElementName=Scroller}" MinHeight="300">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <StackPanel Margin="4,0,12,8">
+                <TextBlock x:Name="AboutText" Text="{x:Static res:Strings.StartupAbout}" TextWrapping="Wrap" />
+                <TextBlock Style="{StaticResource Secondary}" Text="{Binding SummaryText}" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding ProblemText}" TextWrapping="Wrap">
+                    <TextBlock.Style>
+                        <Style BasedOn="{StaticResource Secondary}" TargetType="TextBlock">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ProblemText}" Value="">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </StackPanel>
+
+            <Grid Grid.Row="1" Margin="0,4,0,0">
+                <ui:ListView x:Name="List"
+                             Padding="0"
+                             AutomationProperties.Name="{x:Static res:Strings.PageStartup}"
+                             BorderThickness="0"
+                             FontSize="12"
+                             ItemContainerStyle="{StaticResource ListRow}"
+                             ItemsSource="{Binding Rows}"
+                             ScrollViewer.CanContentScroll="True"
+                             SelectionMode="Single"
+                             VirtualizingPanel.IsVirtualizing="True"
+                             VirtualizingPanel.ScrollUnit="Item"
+                             VirtualizingPanel.VirtualizationMode="Recycling">
+                    <ui:ListView.View>
+                        <ui:GridView AllowsColumnReorder="False" ColumnHeaderContainerStyle="{StaticResource Header}">
+                            <GridViewColumn Width="272">
+                                <GridViewColumn.Header>
+                                    <GridViewColumnHeader HorizontalContentAlignment="Left" Content="{x:Static res:Strings.ColumnName}" />
+                                </GridViewColumn.Header>
+                                <GridViewColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <DockPanel>
+                                            <Grid Width="16" Height="16" Margin="0,0,8,0">
+                                                <TextBlock Style="{StaticResource DefaultAppGlyph}" />
+                                                <Image Source="{Binding Icon, Mode=OneWay}" Stretch="Uniform" />
+                                            </Grid>
+                                            <TextBlock Margin="8,0,0,0" DockPanel.Dock="Right" Opacity="0.7" Style="{StaticResource TextCell}" Text="{Binding NoteText, Mode=OneWay}" />
+                                            <TextBlock Style="{StaticResource TextCell}" Text="{Binding NameText, Mode=OneWay}" />
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </GridViewColumn.CellTemplate>
+                            </GridViewColumn>
+                            <GridViewColumn Width="88">
+                                <GridViewColumn.Header>
+                                    <GridViewColumnHeader HorizontalContentAlignment="Left" Content="{x:Static res:Strings.ColumnStartupState}" ToolTip="{x:Static res:Strings.TipStartupState}" />
+                                </GridViewColumn.Header>
+                                <GridViewColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Style="{StaticResource TextCell}" Text="{Binding StateText, Mode=OneWay}" />
+                                    </DataTemplate>
+                                </GridViewColumn.CellTemplate>
+                            </GridViewColumn>
+                            <GridViewColumn Width="64">
+                                <GridViewColumn.Header>
+                                    <GridViewColumnHeader HorizontalContentAlignment="Right" Content="{x:Static res:Strings.ColumnCpu}" />
+                                </GridViewColumn.Header>
+                                <GridViewColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Style="{StaticResource NumberCell}" Text="{Binding CpuText, Mode=OneWay}" />
+                                    </DataTemplate>
+                                </GridViewColumn.CellTemplate>
+                            </GridViewColumn>
+                            <GridViewColumn Width="112">
+                                <GridViewColumn.Header>
+                                    <GridViewColumnHeader HorizontalContentAlignment="Right" Content="{x:Static res:Strings.ColumnResident}" ToolTip="{x:Static res:Strings.TipStartupResident}" />
+                                </GridViewColumn.Header>
+                                <GridViewColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Style="{StaticResource NumberCell}" Text="{Binding ResidentText, Mode=OneWay}" />
+                                    </DataTemplate>
+                                </GridViewColumn.CellTemplate>
+                            </GridViewColumn>
+                            <GridViewColumn Width="212">
+                                <GridViewColumn.Header>
+                                    <GridViewColumnHeader Padding="16,0,6,0" HorizontalContentAlignment="Left" Content="{x:Static res:Strings.ColumnStartupPlace}" />
+                                </GridViewColumn.Header>
+                                <GridViewColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Margin="16,0,0,0" ToolTip="{Binding PlaceTip, Mode=OneWay}" Style="{StaticResource TextCell}" Text="{Binding PlaceText, Mode=OneWay}" />
+                                    </DataTemplate>
+                                </GridViewColumn.CellTemplate>
+                            </GridViewColumn>
+                            <GridViewColumn Width="200">
+                                <GridViewColumn.Header>
+                                    <GridViewColumnHeader HorizontalContentAlignment="Left" Content="{x:Static res:Strings.ColumnCompany}" ToolTip="{x:Static res:Strings.TipCompany}" />
+                                </GridViewColumn.Header>
+                                <GridViewColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Style="{StaticResource TextCell}" Text="{Binding CompanyText, Mode=OneWay}" />
+                                    </DataTemplate>
+                                </GridViewColumn.CellTemplate>
+                            </GridViewColumn>
+                            <GridViewColumn Width="520">
+                                <GridViewColumn.Header>
+                                    <GridViewColumnHeader HorizontalContentAlignment="Left" Content="{x:Static res:Strings.ColumnCommand}" />
+                                </GridViewColumn.Header>
+                                <GridViewColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Style="{StaticResource TextCell}" Text="{Binding CommandText, Mode=OneWay}" />
+                                    </DataTemplate>
+                                </GridViewColumn.CellTemplate>
+                            </GridViewColumn>
+                        </ui:GridView>
+                    </ui:ListView.View>
+                </ui:ListView>
+                <TextBlock MaxWidth="480"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                           IsHitTestVisible="False"
+                           Text="{Binding EmptyText}"
+                           TextAlignment="Center"
+                           TextWrapping="Wrap" />
+            </Grid>
+        </Grid>
+    </ScrollViewer>
+</UserControl>

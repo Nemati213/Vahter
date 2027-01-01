@@ -57,7 +57,8 @@ public sealed class ProcessDescriber : IProcessDescriber
     private ProcessDescription DescribeFile(string path) =>
         _files.TryGetValue(path, out var known) ? known : Remember(_files, MaxFiles, path, ReadFile(path));
 
-    private static ProcessDescription ReadFile(string path)
+    /// <summary>Сведения из самого файла. Исключений не бросает, в сеть не ходит.</summary>
+    internal static ProcessDescription ReadFile(string path)
     {
         var description = new ProcessDescription { ImagePath = path };
 

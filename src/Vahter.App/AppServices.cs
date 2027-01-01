@@ -31,6 +31,7 @@ internal static class AppServices
         services.AddSingleton<ICloseWarningView, CloseWarningView>();
         services.AddSingleton<RuleAlerts>();
         services.AddSingleton<RulesViewModel>();
+        services.AddSingleton<StartupViewModel>();
         services.AddSingleton<SettingsViewModel>();
         services.AddSingleton<MainWindowViewModel>();
         services.AddSingleton<MainWindow>();

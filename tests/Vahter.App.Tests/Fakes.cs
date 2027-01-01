@@ -11,6 +11,7 @@ using Vahter.Core.Monitoring;
 using Vahter.Core.Processes;
 using Vahter.Core.Protection;
 using Vahter.Core.Rules;
+using Vahter.Core.Startup;
 using Vahter.Core.Suspension;
 using Vahter.Core.Tree;
 using Vahter.Core.Usage;
@@ -277,6 +278,21 @@ internal sealed class FakeRules
     ProcessSnapshot IProcessSnapshotSource.Capture() => new(DateTime.UnixEpoch, 0, []);
 }
 
+internal sealed class FakeStartup : IStartupSource
+{
+    public IReadOnlyList<StartupEntry> Entries { get; set; } = [];
+
+    public IReadOnlyList<StartupPlace> Unread { get; set; } = [];
+
+    public int Reads { get; private set; }
+
+    public StartupReport Read()
+    {
+        Reads++;
+        return new StartupReport(Entries, Unread);
+    }
+}
+
 internal sealed class ManualTime : TimeProvider
 {
     private long _now;
@@ -371,6 +387,8 @@ internal sealed class FakePlatform
 
     public FakeRules Rules { get; } = new();
 
+    public FakeStartup Startup { get; } = new();
+
     public void Register(IServiceCollection services)
     {
         services.AddSingleton<IProcessMonitor>(this);
@@ -382,6 +400,7 @@ internal sealed class FakePlatform
         services.AddSingleton<ITrayIcon>(Tray);
         services.AddSingleton<IAutostart>(Autostart);
         services.AddSingleton<IAppSettings>(Settings);
+        services.AddSingleton<IStartupSource>(Startup);
         services.AddSingleton<IRuleStore>(Rules);
         services.AddSingleton<IRuleLog>(Rules);
         services.AddSingleton<IFocusSource>(Rules);

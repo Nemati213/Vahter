@@ -50,7 +50,10 @@ IAudioSessionManager2
 IDI_APPLICATION
 IMMDeviceEnumerator
 ImpersonateNamedPipeClient
+IPersistFile
+IShellLinkW
 IsProcessCritical
+ITaskService
 K32GetPerformanceInfo
 KillTimer
 LoadIcon
@@ -95,7 +98,11 @@ SetProcessInformation
 SetTimer
 SetWinEventHook
 Shell_NotifyIcon
+ShellLink
+SHLoadIndirectString
 SHQueryUserNotificationState
+TASK_ENUM_FLAGS
+TaskScheduler
 TOKEN_USER
 TrackPopupMenuEx
 TRACK_POPUP_MENU_FLAGS
