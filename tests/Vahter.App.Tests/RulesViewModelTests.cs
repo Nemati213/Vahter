@@ -5,6 +5,7 @@ using Vahter.App.ViewModels;
 using Vahter.Core.Memory;
 using Vahter.Core.Monitoring;
 using Vahter.Core.Programs;
+using Vahter.Core.Protection;
 using Vahter.Core.Rules;
 using Vahter.Core.Tree;
 using Vahter.Core.Usage;
@@ -25,6 +26,7 @@ public sealed class RulesViewModelTests : IAsyncDisposable
     private readonly RuleCloser _closer;
     private readonly RuleWatcher _watcher;
     private readonly BackgroundWatcher _background;
+    private readonly LaunchGuard _guard;
 
     public RulesViewModelTests()
     {
@@ -32,6 +34,7 @@ public sealed class RulesViewModelTests : IAsyncDisposable
         _closer = _platform.CreateCloser(_time);
         _watcher = new RuleWatcher(_platform, rules, _platform, rules, rules, _platform.CreateForecaster(), _closer, _time);
         _background = new BackgroundWatcher(_platform, rules, _platform, rules, rules, _platform.CreateSlowForecaster(), _time);
+        _guard = _platform.CreateGuard(_time);
         _model = CreateModel(_agreed);
     }
 
@@ -40,6 +43,7 @@ public sealed class RulesViewModelTests : IAsyncDisposable
         _model.Dispose();
         _background.Dispose();
         _watcher.Dispose();
+        _ = _guard.DisposeAsync().AsTask();
         return _closer.DisposeAsync();
     }
 
@@ -196,6 +200,71 @@ public sealed class RulesViewModelTests : IAsyncDisposable
         _model.Limits[1].RemoveCommand.Execute(null);
         Assert.Empty(_platform.Rules.Rules.CpuLimits);
         Assert.Single(_platform.Rules.Rules.Limits);
+    }
+
+    [Fact]
+    public async Task Ban_asks_first_and_then_lives_in_the_same_list()
+    {
+        Show((1, "chat.exe", Chat, 400));
+        _platform.Rules.Rules = RuleSet.Default.With(Limit(Chat, 1));
+        using var refusing = CreateModel(new FakeDialogs(false));
+        foreach (var model in new[] { refusing, _model })
+        {
+            model.SetShown(true);
+            model.Kind = RuleKind.Launch;
+            Assert.Equal((Strings.BanAdd, false), (model.AddText, model.AddCommand.CanExecute(null)));
+            model.Program = model.Programs[0];
+            Assert.Equal((Strings.BanAdd, true), (model.AddText, model.AddCommand.CanExecute(null)));
+        }
+
+        await refusing.AddCommand.ExecuteAsync(null);
+        Assert.Empty(_platform.Rules.Rules.Bans);
+
+        await _model.AddCommand.ExecuteAsync(null);
+        var question = Assert.Single(_agreed.Asked);
+        Assert.Equal(("Запретить запуск chat.exe?", Chat, true), (question.Title, question.Path?.Full, question.IsDangerous));
+        Assert.True(Assert.Single(_platform.Rules.Rules.Bans).IsOn);
+        Assert.Equal(["больше 1,0 ГБ дольше 1 мин", "запуск запрещён"], _model.Limits.Select(row => row.RuleText));
+        Assert.Equal([true, false], _model.Limits.Select(row => row.HasReaction));
+
+        // Выключить и снять можно без вопросов
+        _model.Limits[1].IsOn = false;
+        Assert.False(_platform.Rules.Rules.Bans[0].IsOn);
+        _model.Limits[1].RemoveCommand.Execute(null);
+        Assert.Empty(_platform.Rules.Rules.Bans);
+        Assert.Single(_platform.Rules.Rules.Limits);
+        Assert.Single(_agreed.Asked);
+    }
+
+    [Fact]
+    public async Task Ban_that_vahter_could_not_keep_is_refused_in_words()
+    {
+        Show((1, "chat.exe", Chat, 400));
+        _platform.Rules.Verdict = ProtectionVerdict.Refuse(RefusalReason.Protected);
+        _model.SetShown(true);
+        _model.Kind = RuleKind.Launch;
+        _model.Program = _model.Programs[0];
+        await _model.AddCommand.ExecuteAsync(null);
+
+        Assert.Equal("chat.exe: запуск запретить нельзя. <Protected>", _notice.Message);
+        Assert.Empty(_agreed.Asked);
+        Assert.Empty(_platform.Rules.Rules.Bans);
+    }
+
+    [Fact]
+    public void Closed_launch_is_shown_with_who_opened_it()
+    {
+        _platform.Rules.Write(Trigger("game.exe") with
+        {
+            Close = null,
+            Reaction = RuleReaction.Close,
+            Step = RuleStep.Closed,
+            Launch = new LaunchNote { StartedBy = "launcher.exe" },
+        });
+        Open();
+
+        var row = Assert.Single(_model.Triggers);
+        Assert.Equal(("game.exe из launcher.exe", "запуск запрещён", Strings.DoneClosed, ""), (row.NameText, row.RuleText, row.DoneText, row.MayText));
     }
 
     [Fact]
@@ -397,7 +466,8 @@ public sealed class RulesViewModelTests : IAsyncDisposable
     }
 
     private RulesViewModel CreateModel(IDialogs dialogs) => new(
-        _platform.Rules, _platform.Rules, _watcher, _closer, _background, new NoIcons(), dialogs, _notice, _ui, _time);
+        _platform.Rules, _platform.Rules, _watcher, _closer, _background, _guard, new NoIcons(), dialogs, _notice,
+        reason => $"<{reason}>", _ui, _time);
 
     private static LimitRule Limit(string path, int minutes) =>
         new(ProgramIdentity.FromPath(path)!, 1L << 30, TimeSpan.FromMinutes(minutes), IsOn: true);

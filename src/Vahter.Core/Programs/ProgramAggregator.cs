@@ -74,6 +74,9 @@ public sealed class ProgramAggregator : IProgramAggregator
         return path.ToUpperInvariant();
     }
 
+    /// <summary>Через неё Windows и человек открывают остальные программы: сказать «её запустил Проводник» значит ничего не сказать.</summary>
+    internal static bool IsLauncher(string imageName) => Launchers.Contains(imageName);
+
     /// <summary>Оболочка или среда: по имени файла не понять, что за программа внутри.</summary>
     public static bool IsShellOrRuntime(string imageName)
     {

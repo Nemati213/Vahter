@@ -5,6 +5,8 @@ using Vahter.Core.Actions;
 using Vahter.Core.Memory;
 using Vahter.Core.Monitoring;
 using Vahter.Core.Programs;
+using Vahter.Core.Rules;
+using Vahter.Core.Usage;
 using Wpf.Ui.Appearance;
 using Wpf.Ui.Controls;
 using WindowsTheme = Wpf.Ui.Appearance.SystemTheme;
@@ -111,6 +113,22 @@ public sealed class MainWindowViewModelTests : IAsyncDisposable
                 [new ProgramSummary { Id = "a", ImageName = "a.exe", Roots = [Tree.Key(10)], ProcessCount = 1, Total = tree.Roots[0].Subtree }],
                 new MemoryStatus(100, 50, 50, 100), MemoryPressure.None));
         }
+    }
+
+    [Theory]
+    [InlineData(null, 5)]
+    [InlineData(false, 5)]
+    [InlineData(true, 1)]
+    public async Task Hidden_window_looks_often_only_for_the_sake_of_a_ban(bool? ban, int seconds)
+    {
+        if (ban is { } isOn)
+            _platform.Rules.Rules = RuleSet.Default.With(new BanRule(ProgramIdentity.FromPath(@"C:\game.exe")!, isOn));
+        await using var services = Build(out var model);
+
+        model.SetActive(false);
+        Assert.Equal(TimeSpan.FromSeconds(seconds), _platform.Interval);
+        model.SetActive(true);
+        Assert.Equal(TimeSpan.FromSeconds(1), _platform.Interval);
     }
 
     [Fact]

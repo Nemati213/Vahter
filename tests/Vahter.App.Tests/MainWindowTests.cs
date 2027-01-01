@@ -348,7 +348,7 @@ public sealed class MainWindowTests
             var program = new UsageProgram($"P{i}", $"p{i}.exe", $@"C:\p{i}.exe");
             platform.Rules.Rules = platform.Rules.Rules.With(new LimitRule(program, 12L << 30, TimeSpan.FromHours(1), IsOn: true));
             if (i == 0)
-                platform.Rules.Rules = platform.Rules.Rules.With(new CpuRule(program, 90, TimeSpan.FromHours(1), IsOn: true));
+                platform.Rules.Rules = platform.Rules.Rules.With(new CpuRule(program, 90, TimeSpan.FromHours(1), IsOn: true)).With(new BanRule(program, IsOn: true));
             platform.Rules.Write(new RuleTrigger
             {
                 AtUtc = DateTime.UtcNow.AddMinutes(-i),
@@ -365,14 +365,15 @@ public sealed class MainWindowTests
         WaitFor(() => model.Rules.Triggers.Count == 8);
         Assert.False(window.UsagePage.IsVisible);
         Assert.Equal("Правила", window.TitleText.Text);
-        Assert.Equal(9, model.Rules.Limits.Count);
+        Assert.Equal(10, model.Rules.Limits.Count);
 
         // Много своих правил не вытесняет список, и места хватает даже в самом маленьком окне
         var longest = Format.Text(Strings.RuleLimit, Format.Bytes(12L << 30), Format.Minutes(TimeSpan.FromHours(1)));
         var longestCpu = Format.Text(Strings.RuleCpuLimit, Format.Percent(90), Format.Minutes(TimeSpan.FromHours(1)));
         foreach (var (width, height, kind) in new[]
                  {
-                     (720.0, 480.0, RuleKind.Memory), (720, 480, RuleKind.Cpu), (1200, 760, RuleKind.Cpu), (1200, 760, RuleKind.Memory),
+                     (720.0, 480.0, RuleKind.Memory), (720, 480, RuleKind.Cpu), (720, 480, RuleKind.Launch),
+                     (1200, 760, RuleKind.Launch), (1200, 760, RuleKind.Cpu), (1200, 760, RuleKind.Memory),
                  })
         {
             (window.Width, window.Height) = (width, height);
@@ -380,6 +381,7 @@ public sealed class MainWindowTests
             Settle();
             window.UpdateLayout();
             Assert.Equal((kind, kind == RuleKind.Cpu, kind == RuleKind.Cpu), (model.Rules.Kind, page.ShareBox.IsVisible, page.CpuAboutText.IsVisible));
+            Assert.Equal((kind == RuleKind.Launch, kind != RuleKind.Launch), (page.BanAboutText.IsVisible, page.DurationBox.IsVisible));
             Assert.True(page.List.ActualHeight >= 90, $"{width}: список {page.List.ActualHeight}");
 
             // В обычном окне всё, из чего складывается правило, стоит в одну строку с кнопкой
@@ -421,7 +423,7 @@ public sealed class MainWindowTests
         Assert.True(model.Rules.AddCommand.CanExecute(null));
         // Что делает правило, видно сразу, и пока это только запись
         Assert.Equal(Strings.ReactionRecord, page.GrowthReactionBox.Text);
-        var boxes = Descendants(page.LimitList).OfType<System.Windows.Controls.ComboBox>().ToList();
+        var boxes = Descendants(page.LimitList).OfType<System.Windows.Controls.ComboBox>().Where(x => x.IsVisible).ToList();
         Assert.Equal(9, boxes.Count);
 
         // Закрывать правило про процессор не умеет, и выбрать это нельзя

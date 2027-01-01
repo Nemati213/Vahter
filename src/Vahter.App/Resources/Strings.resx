@@ -730,10 +730,10 @@
     <value>Правила</value>
   </data>
   <data name="RulesAbout" xml:space="preserve">
-    <value>Новое правило только записывает, что случилось. Предупреждать и закрывать оно начнёт, если вы ему это разрешите.</value>
+    <value>Новое правило только записывает, что случилось. Предупреждать и закрывать оно начнёт, если вы ему это разрешите. Запрет запуска действует сразу.</value>
   </data>
   <data name="RulesWhenOpen" xml:space="preserve">
-    <value>Правила проверяются, пока Vahter открыт или стоит у часов. Закрывает он, только когда памяти не хватает, вы не работаете в программе и видите предупреждение.</value>
+    <value>Правила проверяются, пока Vahter открыт или стоит у часов. Из-за памяти он закрывает, только когда её не хватает, вы не в программе и видите предупреждение.</value>
   </data>
   <data name="RuleGrowth" xml:space="preserve">
     <value>Программа разрослась</value>
@@ -791,6 +791,42 @@
   </data>
   <data name="RuleAdd" xml:space="preserve">
     <value>Добавить правило</value>
+  </data>
+  <data name="RuleBan" xml:space="preserve">
+    <value>запуск запрещён</value>
+  </data>
+  <data name="RuleBanKind" xml:space="preserve">
+    <value>запрет запуска</value>
+  </data>
+  <data name="RuleBanName" xml:space="preserve">
+    <value>Запрет запуска: {0}</value>
+  </data>
+  <data name="BanAbout" xml:space="preserve">
+    <value>Vahter закроет программу сразу после запуска, обычно за секунду-полторы, без минуты на отмену. Уже открытую он не тронет. Запрет действует, пока Vahter открыт или стоит у часов</value>
+  </data>
+  <data name="BanAdd" xml:space="preserve">
+    <value>Запретить запуск</value>
+  </data>
+  <data name="BanTitle" xml:space="preserve">
+    <value>Запретить запуск {0}?</value>
+  </data>
+  <data name="BanMessage" xml:space="preserve">
+    <value>Vahter будет закрывать программу сразу после запуска, без предупреждения, вместе со всем, что она успела открыть. Если она открыта сейчас, он её не тронет. Снять запрет можно на этой же странице.</value>
+  </data>
+  <data name="BanButton" xml:space="preserve">
+    <value>Запретить</value>
+  </data>
+  <data name="BanRefused" xml:space="preserve">
+    <value>{0}: запуск запретить нельзя. {1}</value>
+  </data>
+  <data name="BanClosedText" xml:space="preserve">
+    <value>Запуск этой программы вы запретили. Снять запрет можно на странице «Правила».</value>
+  </data>
+  <data name="BanClosedByText" xml:space="preserve">
+    <value>Её открыла программа {0}. Запуск вы запретили, снять запрет можно на странице «Правила».</value>
+  </data>
+  <data name="BanNotClosedText" xml:space="preserve">
+    <value>Запуск этой программы вы запретили, но закрыть её до конца не вышло. Что помешало, записано в журнале.</value>
   </data>
   <data name="RuleChange" xml:space="preserve">
     <value>Изменить правило</value>

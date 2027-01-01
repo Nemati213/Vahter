@@ -215,7 +215,7 @@ public sealed class RuleCloser(
         });
     }
 
-    private static RuleStep Sum(List<TreeResult> trees)
+    internal static RuleStep Sum(List<TreeResult> trees)
     {
         if (trees.TrueForAll(tree => !IsGone(tree.Root)))
             return RuleStep.NotClosed;

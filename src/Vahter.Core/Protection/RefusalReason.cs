@@ -57,4 +57,7 @@ public enum RefusalReason
 
     /// <summary>Дерево Проводника: в нём почти все программы пользователя.</summary>
     ExplorerTree,
+
+    /// <summary>Файл лежит в папке Windows. Закрыть такую программу можно, а запретить ей запускаться нельзя.</summary>
+    PartOfWindows,
 }

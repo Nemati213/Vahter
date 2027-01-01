@@ -91,7 +91,8 @@
                                           DockPanel.Dock="Right"
                                           ItemsSource="{Binding Reactions, Mode=OneTime}"
                                           SelectedValue="{Binding Reaction}"
-                                          Style="{StaticResource ReactionBox}" />
+                                          Style="{StaticResource ReactionBox}"
+                                          Visibility="{Binding HasReaction, Mode=OneTime, Converter={StaticResource WhenTrue}}" />
                                 <CheckBox VerticalAlignment="Center"
                                           AutomationProperties.Name="{Binding SpokenName, Mode=OneWay}"
                                           Cursor="Arrow"
@@ -171,7 +172,7 @@
                                   ItemsSource="{Binding Sizes, Mode=OneTime}"
                                   SelectedItem="{Binding Size}"
                                   Style="{StaticResource DefaultComboBoxStyle}"
-                                  Visibility="{Binding IsCpu, Converter={StaticResource WhenFalse}}" />
+                                  Visibility="{Binding IsMemory, Converter={StaticResource WhenTrue}}" />
                         <ComboBox x:Name="ShareBox"
                                   Width="112"
                                   AutomationProperties.Name="{x:Static res:Strings.RuleCpuMoreThan}"
@@ -180,13 +181,15 @@
                                   SelectedItem="{Binding Share}"
                                   Style="{StaticResource DefaultComboBoxStyle}"
                                   Visibility="{Binding IsCpu, Converter={StaticResource WhenTrue}}" />
-                        <TextBlock Margin="8,0" VerticalAlignment="Center" Text="{x:Static res:Strings.RuleLongerThan}" />
-                        <ComboBox Width="120"
+                        <TextBlock Margin="8,0" VerticalAlignment="Center" Text="{x:Static res:Strings.RuleLongerThan}" Visibility="{Binding IsLaunch, Converter={StaticResource WhenFalse}}" />
+                        <ComboBox x:Name="DurationBox"
+                                  Width="120"
                                   AutomationProperties.Name="{x:Static res:Strings.RuleLongerThan}"
                                   DisplayMemberPath="Text"
                                   ItemsSource="{Binding Durations, Mode=OneTime}"
                                   SelectedItem="{Binding Duration}"
-                                  Style="{StaticResource DefaultComboBoxStyle}" />
+                                  Style="{StaticResource DefaultComboBoxStyle}"
+                                  Visibility="{Binding IsLaunch, Converter={StaticResource WhenFalse}}" />
                     </StackPanel>
                     <ui:Button x:Name="AddButton" Margin="0,0,0,8" Command="{Binding AddCommand}" Content="{Binding AddText}" />
                 </WrapPanel>
@@ -196,6 +199,12 @@
                            Text="{x:Static vm:RulesViewModel.CpuAbout}"
                            TextWrapping="Wrap"
                            Visibility="{Binding IsCpu, Converter={StaticResource WhenTrue}}" />
+                <TextBlock x:Name="BanAboutText"
+                           Margin="0,0,4,4"
+                           Style="{StaticResource Secondary}"
+                           Text="{x:Static res:Strings.BanAbout}"
+                           TextWrapping="Wrap"
+                           Visibility="{Binding IsLaunch, Converter={StaticResource WhenTrue}}" />
             </StackPanel>
 
             <TextBlock Grid.Row="4" Margin="4,0,12,0" FontWeight="SemiBold" Text="{x:Static res:Strings.RulesTriggered}" />

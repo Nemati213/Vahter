@@ -80,6 +80,16 @@ internal static class PlatformServices
             provider.GetRequiredService<IRuleLog>(),
             RuleTexts.NameOf,
             provider.GetRequiredService<TimeProvider>()));
+        services.AddSingleton(provider => new LaunchGuard(
+            provider.GetRequiredService<IProcessMonitor>(),
+            provider.GetRequiredService<IProcessDescriber>(),
+            provider.GetRequiredService<IRuleStore>(),
+            provider.GetRequiredService<IRuleLog>(),
+            CreateRuleController(provider),
+            CreateRulePolicy(provider),
+            ProtectionContexts.Create(),
+            RuleTexts.NameOf,
+            provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton(provider =>
         {
             var access = provider.GetRequiredService<IProcessAccess>();

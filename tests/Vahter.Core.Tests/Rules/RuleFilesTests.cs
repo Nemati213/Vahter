@@ -51,6 +51,7 @@ public sealed class RuleFilesTests : IDisposable
         // Правил про процессор тогда не было, и это не ошибка в файле
         Assert.Empty(rules.CpuLimits);
         Assert.Empty(rules.EcoPrograms);
+        Assert.Empty(rules.Bans);
         Assert.False(File.Exists(_path + ".bad"));
     }
 
@@ -189,6 +190,22 @@ public sealed class RuleFilesTests : IDisposable
     }
 
     [Fact]
+    public void Bans_survive_a_restart_and_live_next_to_other_rules()
+    {
+        var memory = Machine.Limit(Machine.Editor, 2, 10);
+        var on = Machine.Ban(Machine.Editor);
+        var off = Machine.Ban(@"D:\Игры\игра.exe", isOn: false);
+        Assert.Empty(new JsonRuleStore(_path).Get().Bans);
+        Assert.True(new JsonRuleStore(_path).TrySet(RuleSet.Default.With(memory).With(on).With(off).With(off)));
+
+        var rules = new JsonRuleStore(_path).Get();
+        Assert.Equal([on, off], rules.Bans);
+        Assert.Equal((memory, off), (rules.Find(memory.Key), rules.Find(off.Key)));
+        Assert.Equal([off], rules.Without(on.Key).Bans);
+        Assert.Equal([memory], rules.Without(on.Key).Limits);
+    }
+
+    [Fact]
     public void Updates_from_different_threads_do_not_lose_each_other()
     {
         var store = new JsonRuleStore(_path);
@@ -201,7 +218,7 @@ public sealed class RuleFilesTests : IDisposable
     }
 
     [Fact]
-    public void Cpu_note_comes_back_whole()
+    public void Cpu_and_launch_notes_come_back_whole()
     {
         var log = new JsonLinesRuleLog(_folder.PathTo("rules-log.jsonl"));
         var trigger = new RuleTrigger
@@ -214,9 +231,11 @@ public sealed class RuleFilesTests : IDisposable
             Reaction = RuleReaction.Warn,
             Cpu = new CpuNote { LimitPercent = 30, AveragePercent = 41.3 },
         };
+        var ban = trigger with { Cpu = null, Step = RuleStep.Closed, Launch = new LaunchNote { StartedBy = "лаунчер.exe" } };
         log.Write(trigger);
+        log.Write(ban);
 
-        Assert.Equal(trigger, Assert.Single(log.ReadRecent(10)));
+        Assert.Equal([ban, trigger], log.ReadRecent(10));
     }
 
     [Fact]

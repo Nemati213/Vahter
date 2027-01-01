@@ -182,6 +182,8 @@ internal sealed class Machine
     public static CpuRule Cpu(string path, double percent, double minutes, bool isOn = true, RuleReaction reaction = RuleReaction.Record) =>
         new(ProgramIdentity.FromPath(path)!, percent, TimeSpan.FromMinutes(minutes), isOn, reaction);
 
+    public static BanRule Ban(string path, bool isOn = true) => new(ProgramIdentity.FromPath(path)!, isOn);
+
     public ProcessDescription Describe(ProcessKey key) => new() { ImagePath = PathOf(key) };
 
     public void Forget(IReadOnlyCollection<ProcessKey> exited)

@@ -185,8 +185,9 @@ public sealed class ProgramRow(string id, IIconLoader icons) : MetricsRow(icons)
     /// <summary>Режим только что сменили: следующего кадра ждать незачем.</summary>
     public void ShowEco(bool isOn)
     {
-        IsEco = isOn;
+        // Сначала слова для диктора: кто узнал о новом режиме, прочтёт уже их
         var name = Format.Text(Strings.NameWithPid, NameText, PidText);
         SpokenName = isOn ? $"{name}, {Strings.Eco}" : name;
+        IsEco = isOn;
     }
 }

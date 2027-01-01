@@ -63,4 +63,7 @@
   <data name="ExplorerTree" xml:space="preserve">
     <value>Проводник запустил почти все ваши программы. Закрыть его вместе с ними нельзя, можно только его одного.</value>
   </data>
+  <data name="PartOfWindows" xml:space="preserve">
+    <value>Это часть Windows: запрет на неё мог бы помешать работе компьютера.</value>
+  </data>
 </root>

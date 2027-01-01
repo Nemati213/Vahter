@@ -21,16 +21,19 @@ public sealed class RuleAlerts : IDisposable
 {
     private readonly RuleWatcher _watcher;
     private readonly RuleCloser _closer;
+    private readonly LaunchGuard _guard;
     private readonly TrayPresence _tray;
     private readonly ICloseWarningView _view;
     private readonly Notice _notice;
     private readonly IUiThread _ui;
     private bool _disposed;
 
-    public RuleAlerts(RuleWatcher watcher, RuleCloser closer, TrayPresence tray, ICloseWarningView view, Notice notice, IUiThread ui)
+    public RuleAlerts(
+        RuleWatcher watcher, RuleCloser closer, LaunchGuard guard, TrayPresence tray, ICloseWarningView view, Notice notice, IUiThread ui)
     {
         _watcher = watcher;
         _closer = closer;
+        _guard = guard;
         _tray = tray;
         _view = view;
         _notice = notice;
@@ -38,6 +41,7 @@ public sealed class RuleAlerts : IDisposable
         _watcher.Triggered += OnTriggered;
         _closer.WarningChanged += OnWarningChanged;
         _closer.Finished += OnFinished;
+        _guard.Finished += OnBanFinished;
     }
 
     /// <summary>Из потока интерфейса: вместе с подпиской уходит и открытое окно.</summary>
@@ -50,6 +54,7 @@ public sealed class RuleAlerts : IDisposable
         _watcher.Triggered -= OnTriggered;
         _closer.WarningChanged -= OnWarningChanged;
         _closer.Finished -= OnFinished;
+        _guard.Finished -= OnBanFinished;
         _view.Hide();
     }
 
@@ -95,6 +100,18 @@ public sealed class RuleAlerts : IDisposable
                 Tell(Format.Text(Strings.RuleNotClosedTitle, trigger.ProgramName), Format.Text(Strings.RuleNotClosedText, rule));
                 break;
         }
+    }
+
+    private void OnBanFinished(RuleTrigger trigger)
+    {
+        var isClosed = trigger.Step == RuleStep.Closed;
+        var title = isClosed ? Strings.RuleClosedTitle
+            : trigger.Step == RuleStep.PartlyClosed ? Strings.RulePartlyTitle
+            : Strings.RuleNotClosedTitle;
+        var text = !isClosed ? Strings.BanNotClosedText
+            : trigger.Launch?.StartedBy is { } program ? Format.Text(Strings.BanClosedByText, program)
+            : Strings.BanClosedText;
+        Tell(Format.Text(title, trigger.ProgramName), text);
     }
 
     /// <summary>Значка нет, значит окно Vahter на месте, и сказать можно в нём.</summary>

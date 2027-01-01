@@ -62,6 +62,7 @@ public sealed class JsonRuleStore : IRuleStore
                         .DistinctBy(rule => rule.Program.Key)
                         .Select(rule => rule with { Reaction = rule.Reaction == RuleReaction.Warn ? RuleReaction.Warn : RuleReaction.Record })],
                     EcoPrograms = [.. rules.EcoPrograms.Where(program => program is not null).DistinctBy(program => program.Key)],
+                    Bans = [.. rules.Bans.Where(ban => ban is { Program: not null }).DistinctBy(ban => ban.Program.Key)],
                     OnGrowth = Known(rules.OnGrowth),
                 }
                 : null;

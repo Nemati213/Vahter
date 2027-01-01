@@ -381,6 +381,7 @@ internal sealed class FakePlatform
         services.AddSingleton(CreateForecaster());
         services.AddSingleton(CreateSlowForecaster());
         services.AddSingleton(Eco);
+        services.AddSingleton(provider => CreateGuard(provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton(provider => CreateCloser(provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<Func<RefusalReason, string>>(_ => reason => $"<{reason}>");
@@ -392,6 +393,10 @@ internal sealed class FakePlatform
 
     /// <summary>Закрывает понарошку: просьбы попадают в <see cref="Calls"/>.</summary>
     public RuleCloser CreateCloser(TimeProvider time) => new(this, CreateForecaster(), Rules, RuleTexts.NameOf, time);
+
+    /// <summary>Тоже закрывает понарошку.</summary>
+    public LaunchGuard CreateGuard(TimeProvider time) => new(this, this, Rules, Rules, this, Rules,
+        new ProtectionContext(4000, 1, @"C:\Windows", @"C:\Program Files", @"C:\ProgramData"), RuleTexts.NameOf, time);
 
     public void Show(MonitorFrame frame)
     {
@@ -405,9 +410,9 @@ internal sealed class FakePlatform
     {
     }
 
-    public void SetInterval(TimeSpan interval)
-    {
-    }
+    public TimeSpan Interval { get; private set; }
+
+    public void SetInterval(TimeSpan interval) => Interval = interval;
 
     public void RequestRefresh() => Calls.Add("refresh");
 

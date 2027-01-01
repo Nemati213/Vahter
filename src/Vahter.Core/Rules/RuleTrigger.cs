@@ -79,6 +79,16 @@ public sealed record RuleTrigger
 
     /// <summary>Сработало своё правило про процессор. null: другое правило.</summary>
     public CpuNote? Cpu { get; init; }
+
+    /// <summary>Закрыт запрещённый запуск. null: другое правило.</summary>
+    public LaunchNote? Launch { get; init; }
+}
+
+/// <summary>Что записано о запрещённом запуске.</summary>
+public sealed record LaunchNote
+{
+    /// <summary>Какая программа её открыла. null: сам человек или Windows.</summary>
+    public string? StartedBy { get; init; }
 }
 
 /// <summary>Что записано о программе, которая долго занимала процессор. Проценты это доли всей машины.</summary>

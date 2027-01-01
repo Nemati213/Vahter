@@ -41,6 +41,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private readonly IProcessDescriber _describer;
     private readonly ISuspendedProcessStore _suspended;
     private readonly ProcessActions _actions;
+    private readonly LaunchGuard _guard;
     private readonly IUiThread _ui;
     private readonly TimeProvider _time;
     private readonly ProcessTreeLayout _layout;
@@ -82,6 +83,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         ISuspendedProcessStore suspended,
         ProcessActions actions,
         EcoKeeper eco,
+        LaunchGuard guard,
         HistoryViewModel history,
         UsageViewModel usage,
         RulesViewModel rules,
@@ -95,6 +97,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _describer = describer;
         _suspended = suspended;
         _actions = actions;
+        _guard = guard;
         _ui = ui;
         _time = time;
         History = history;
@@ -222,14 +225,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public void Start() => _monitor.Start(ActiveInterval);
 
-    /// <summary>Свёрнутое или спрятанное к часам окно ничего не рисует, но следит за памятью.</summary>
+    /// <summary>
+    /// Свёрнутое или спрятанное к часам окно ничего не рисует, но следит за памятью. Ради запрета запуска смотрит так же часто,
+    /// как открытое: иначе запрещённая программа работала бы до пяти секунд.
+    /// </summary>
     public void SetActive(bool isActive)
     {
         if (_isActive == isActive)
             return;
 
         _isActive = isActive;
-        _monitor.SetInterval(isActive ? ActiveInterval : HiddenInterval);
+        _monitor.SetInterval(isActive || _guard.IsNeeded ? ActiveInterval : HiddenInterval);
         ShowOtherPages();
         if (isActive)
         {

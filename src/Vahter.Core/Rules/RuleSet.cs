@@ -31,21 +31,31 @@ public sealed record RuleSet(
     /// <summary>Кому человек включил экономичный режим. По умолчанию никому.</summary>
     public IReadOnlyList<EcoProgram> EcoPrograms { get; init => field = value ?? []; } = [];
 
-    public OwnRule? Find(RuleKey key) => key.Kind == RuleKind.Cpu
-        ? CpuLimits.FirstOrDefault(rule => rule.Key == key)
-        : Limits.FirstOrDefault(rule => rule.Key == key);
+    /// <summary>Чей запуск человек запретил.</summary>
+    public IReadOnlyList<BanRule> Bans { get; init => field = value ?? []; } = [];
+
+    public OwnRule? Find(RuleKey key) => key.Kind switch
+    {
+        RuleKind.Cpu => CpuLimits.FirstOrDefault(rule => rule.Key == key),
+        RuleKind.Launch => Bans.FirstOrDefault(rule => rule.Key == key),
+        _ => Limits.FirstOrDefault(rule => rule.Key == key),
+    };
 
     /// <summary>Добавляет правило или заменяет прежнее того же вида для той же программы, не меняя его места.</summary>
     public RuleSet With(OwnRule rule) => rule switch
     {
         LimitRule limit => this with { Limits = Put(Limits, limit) },
         CpuRule cpu => this with { CpuLimits = Put(CpuLimits, cpu) },
+        BanRule ban => this with { Bans = Put(Bans, ban) },
         _ => throw new ArgumentOutOfRangeException(nameof(rule)),
     };
 
-    public RuleSet Without(RuleKey key) => key.Kind == RuleKind.Cpu
-        ? this with { CpuLimits = [.. CpuLimits.Where(rule => rule.Key != key)] }
-        : this with { Limits = [.. Limits.Where(rule => rule.Key != key)] };
+    public RuleSet Without(RuleKey key) => key.Kind switch
+    {
+        RuleKind.Cpu => this with { CpuLimits = [.. CpuLimits.Where(rule => rule.Key != key)] },
+        RuleKind.Launch => this with { Bans = [.. Bans.Where(rule => rule.Key != key)] },
+        _ => this with { Limits = [.. Limits.Where(rule => rule.Key != key)] },
+    };
 
     private static IReadOnlyList<T> Put<T>(IReadOnlyList<T> rules, T rule)
         where T : OwnRule =>

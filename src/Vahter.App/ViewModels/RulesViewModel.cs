@@ -4,6 +4,8 @@ using CommunityToolkit.Mvvm.Input;
 using Vahter.App.Lists;
 using Vahter.App.Resources;
 using Vahter.App.Shell;
+using Vahter.Core.History;
+using Vahter.Core.Protection;
 using Vahter.Core.Rules;
 using Wpf.Ui.Controls;
 
@@ -20,8 +22,10 @@ public sealed partial class RulesViewModel : ObservableObject, IRowsPage, IDispo
     private readonly RuleWatcher _watcher;
     private readonly RuleCloser _closer;
     private readonly BackgroundWatcher _background;
+    private readonly LaunchGuard _guard;
     private readonly IDialogs _dialogs;
     private readonly Notice _notice;
+    private readonly Func<RefusalReason, string> _reasonText;
     private readonly IUiThread _ui;
     private readonly TimeProvider _time;
     private readonly MergedRows<RuleKey, OwnRule, LimitRow> _limits;
@@ -39,9 +43,11 @@ public sealed partial class RulesViewModel : ObservableObject, IRowsPage, IDispo
         RuleWatcher watcher,
         RuleCloser closer,
         BackgroundWatcher background,
+        LaunchGuard guard,
         IIconLoader icons,
         IDialogs dialogs,
         Notice notice,
+        Func<RefusalReason, string> reasonText,
         IUiThread ui,
         TimeProvider time)
     {
@@ -50,6 +56,8 @@ public sealed partial class RulesViewModel : ObservableObject, IRowsPage, IDispo
         _watcher = watcher;
         _closer = closer;
         _background = background;
+        _guard = guard;
+        _reasonText = reasonText;
         _dialogs = dialogs;
         _notice = notice;
         _ui = ui;
@@ -62,6 +70,7 @@ public sealed partial class RulesViewModel : ObservableObject, IRowsPage, IDispo
         _watcher.Triggered += OnRecorded;
         _closer.Finished += OnRecorded;
         _background.Recorded += OnRecorded;
+        _guard.Finished += OnRecorded;
     }
 
     public event Action<bool>? RowsChanging;
@@ -86,7 +95,7 @@ public sealed partial class RulesViewModel : ObservableObject, IRowsPage, IDispo
     ];
 
     public IReadOnlyList<ValueChoice<RuleKind>> Kinds { get; } =
-        [new(RuleKind.Memory, Strings.RuleMoreThan), new(RuleKind.Cpu, Strings.RuleCpuMoreThan)];
+        [new(RuleKind.Memory, Strings.RuleMoreThan), new(RuleKind.Cpu, Strings.RuleCpuMoreThan), new(RuleKind.Launch, Strings.RuleBanKind)];
 
     /// <summary>Доли всей машины. Малые нужны: программа, занявшая одно ядро из 16, это всего 6%.</summary>
     public IReadOnlyList<ValueChoice<double>> Shares { get; } =
@@ -116,11 +125,15 @@ public sealed partial class RulesViewModel : ObservableObject, IRowsPage, IDispo
 
     /// <summary>За чем следит правило, которое сейчас заводят.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsCpu))]
+    [NotifyPropertyChangedFor(nameof(IsMemory), nameof(IsCpu), nameof(IsLaunch))]
     [NotifyCanExecuteChangedFor(nameof(AddCommand))]
     public partial RuleKind Kind { get; set; }
 
+    public bool IsMemory => Kind == RuleKind.Memory;
+
     public bool IsCpu => Kind == RuleKind.Cpu;
+
+    public bool IsLaunch => Kind == RuleKind.Launch;
 
     /// <summary>Из чего выбирать: программы, которые работают сейчас, самые большие или самые занятые первыми.</summary>
     [ObservableProperty]
@@ -187,15 +200,20 @@ public sealed partial class RulesViewModel : ObservableObject, IRowsPage, IDispo
         _watcher.Triggered -= OnRecorded;
         _closer.Finished -= OnRecorded;
         _background.Recorded -= OnRecorded;
+        _guard.Finished -= OnRecorded;
     }
 
     [RelayCommand(CanExecute = nameof(CanAdd))]
-    private void Add()
+    private async Task AddAsync()
     {
-        if (this is { Program.Program: { } program, Duration.Value: var holdFor } && CanAdd())
+        if (this is { IsLaunch: true, Program.Program: { } banned })
+        {
+            await BanAsync(banned);
+        }
+        else if (this is { Program.Program: { } program, Duration.Value: var holdFor } && CanAdd())
         {
             // Человек правит числа, а что делать, он уже решил
-            var reaction = FindRule(Program)?.Reaction ?? RuleReaction.Record;
+            var reaction = FindRule(Program) is HeldRule rule ? rule.Reaction : RuleReaction.Record;
             Save(_store.Get().With(IsCpu
                 ? new CpuRule(program, Share!.Value, holdFor, IsOn: true, reaction)
                 : new LimitRule(program, Size!.Value, holdFor, IsOn: true, reaction)));
@@ -203,7 +221,30 @@ public sealed partial class RulesViewModel : ObservableObject, IRowsPage, IDispo
         }
     }
 
-    private bool CanAdd() => Program is not null && Duration is not null && (IsCpu ? Share is not null : Size is not null);
+    /// <summary>Закрывать запрет будет без предупреждения, поэтому согласие на него спрашивают сразу.</summary>
+    private async Task BanAsync(UsageProgram program)
+    {
+        if (await Task.Run(() => _guard.FindObstacle(program)) is { } reason)
+        {
+            _notice.Show(InfoBarSeverity.Warning, Format.Text(Strings.BanRefused, program.Name, _reasonText(reason)));
+            return;
+        }
+
+        var question = new Question(
+            Format.Text(Strings.BanTitle, program.Name), Strings.BanMessage, Strings.BanButton, IsDangerous: true, new PathLine(program.Path));
+        if (!await _dialogs.ConfirmAsync(question))
+            return;
+
+        Save(_store.Get().With(new BanRule(program, IsOn: true)));
+        Program = null;
+    }
+
+    private bool CanAdd() => Program is not null && Kind switch
+    {
+        RuleKind.Launch => true,
+        RuleKind.Cpu => Share is not null && Duration is not null,
+        _ => Size is not null && Duration is not null,
+    };
 
     private string Now(WatchedProgram program) => !IsCpu ? Format.Bytes(program.PrivateBytes)
         : program.CpuPercent is { } percent ? Format.Percent(percent)
@@ -218,7 +259,7 @@ public sealed partial class RulesViewModel : ObservableObject, IRowsPage, IDispo
 
     private async void React(RuleKey key, RuleReaction reaction)
     {
-        if (_store.Get().Find(key) is not { } asked)
+        if (_store.Get().Find(key) is not HeldRule asked)
             return;
 
         var question = new Question(
@@ -273,18 +314,21 @@ public sealed partial class RulesViewModel : ObservableObject, IRowsPage, IDispo
         GrowthReaction = rules.OnGrowth;
         IsBackgroundOn = rules.IsBackgroundOn;
         _isReading = false;
-        _limits.Apply([.. rules.Limits, .. rules.CpuLimits]);
-        AddText = FindRule(Program) is null ? Strings.RuleAdd : Strings.RuleChange;
+        ShowAddText();
+        _limits.Apply([.. rules.Limits, .. rules.CpuLimits, .. rules.Bans]);
     }
+
+    private void ShowAddText() => AddText = IsLaunch ? Strings.BanAdd
+        : FindRule(Program) is null ? Strings.RuleAdd
+        : Strings.RuleChange;
 
     private OwnRule? FindRule(ProgramChoice? choice) =>
         choice is null ? null : _store.Get().Find(new RuleKey(Kind, choice.Program.Key));
 
     private void ShowChosenRule()
     {
-        var rule = FindRule(Program);
-        AddText = rule is null ? Strings.RuleAdd : Strings.RuleChange;
-        if (rule is null)
+        ShowAddText();
+        if (FindRule(Program) is not HeldRule rule)
             return;
 
         // Правят то, что уже есть. Чисел из файла в списке может и не быть, тогда остаётся прежний выбор

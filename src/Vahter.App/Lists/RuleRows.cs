@@ -13,6 +13,7 @@ internal static class RuleTexts
     public static string Of(RuleTrigger trigger) => trigger switch
     {
         { Background: { } note } => Format.Text(Strings.RuleBusy, Whole(note.TotalCpuPercent), Whole(note.CpuPercent)),
+        { Launch: not null } => Strings.RuleBan,
         { Cpu: { } note } => Format.Text(Strings.RuleCpuHeld, Whole(note.AveragePercent), Format.Minutes(trigger.HeldFor)),
         { LimitBytes: { } limit } => Limit(limit, trigger.HeldFor),
         _ => Format.Text(Strings.RuleGrown, Format.Bytes(trigger.GrowthBytes)),
@@ -28,11 +29,12 @@ internal static class RuleTexts
     {
         LimitRule limit => Limit(limit.Bytes, limit.HoldFor),
         CpuRule cpu => Cpu(cpu.Percent, cpu.HoldFor),
+        BanRule => Strings.RuleBan,
         _ => throw new ArgumentOutOfRangeException(nameof(rule)),
     };
 
     /// <summary>О ком запись. Сборка узнаётся не по своему имени, а по тому, кто её запустил.</summary>
-    public static string Who(RuleTrigger trigger) => trigger.Background?.StartedBy is { } program
+    public static string Who(RuleTrigger trigger) => (trigger.Background?.StartedBy ?? trigger.Launch?.StartedBy) is { } program
         ? Format.Text(Strings.JobOfProgram, trigger.ProgramName, program)
         : trigger.ProgramName;
 
@@ -98,6 +100,8 @@ internal static class RuleTexts
     /// <summary>Так в журнале названо то, что Vahter переключил сам: новый процесс программы или вернувшийся к обычному режиму.</summary>
     public static string NameOf(EcoProgram program) => Format.Text(Strings.RuleEco, program.Name);
 
+    public static string NameOf(BanRule ban) => Format.Text(Strings.RuleBanName, ban.Program.Name);
+
     private static string Whole(double percent) => Format.Percent(Math.Round(percent));
 }
 
@@ -129,8 +133,11 @@ public sealed class LimitRow : IconRow, IListRow<RuleKey, OwnRule>
 
     public RuleKey Key { get; }
 
-    /// <summary>Закрывать умеют только правила про память.</summary>
-    public IReadOnlyList<ValueChoice<RuleReaction>> Reactions => Key.Kind == RuleKind.Memory ? RulesViewModel.Reactions : WithoutClosing;
+    /// <summary>Правило про процессор закрывать не умеет.</summary>
+    public IReadOnlyList<ValueChoice<RuleReaction>> Reactions => Key.Kind == RuleKind.Cpu ? WithoutClosing : RulesViewModel.Reactions;
+
+    /// <summary>Запрету запуска выбирать не из чего: он всегда закрывает.</summary>
+    public bool HasReaction => Key.Kind != RuleKind.Launch;
 
     public IRelayCommand RemoveCommand { get; }
 
@@ -171,7 +178,7 @@ public sealed class LimitRow : IconRow, IListRow<RuleKey, OwnRule>
         RemoveText = Format.Text(Strings.RuleRemove, SpokenName);
         ReactionName = Format.Text(Strings.RuleReactionOf, SpokenName);
         _isOn = data.IsOn;
-        _reaction = data.Reaction;
+        _reaction = data is HeldRule held ? held.Reaction : RuleReaction.Close;
 
         // Всегда: если записать не вышло или человек передумал, на экране надо вернуть прежнее
         OnPropertyChanged(nameof(IsOn));

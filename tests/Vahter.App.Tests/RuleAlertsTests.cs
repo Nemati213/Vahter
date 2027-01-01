@@ -22,6 +22,7 @@ public sealed class RuleAlertsTests : IAsyncDisposable
     private readonly TrayPresence _tray;
     private readonly RuleCloser _closer;
     private readonly RuleWatcher _watcher;
+    private readonly LaunchGuard _guard;
     private readonly RuleAlerts _alerts;
 
     public RuleAlertsTests()
@@ -32,18 +33,20 @@ public sealed class RuleAlertsTests : IAsyncDisposable
         _closer = _platform.CreateCloser(_time);
         _watcher = new RuleWatcher(
             _platform, _platform.Rules, _platform, _platform.Rules, _platform.Rules, _platform.CreateForecaster(), _closer, _time);
-        _alerts = new RuleAlerts(_watcher, _closer, _tray, _view, _notice, _ui);
+        _guard = _platform.CreateGuard(_time);
+        _alerts = new RuleAlerts(_watcher, _closer, _guard, _tray, _view, _notice, _ui);
         _platform.Rules.Focus(FocusSample.Nobody);
         _platform.Paths[Tree.Key(1)] = Chat;
         _platform.Plan = new TreePlan(Tree.Key(1), ProtectionVerdict.Allow, []);
     }
 
-    public ValueTask DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         _alerts.Dispose();
         _watcher.Dispose();
         _tray.Dispose();
-        return _closer.DisposeAsync();
+        await _guard.DisposeAsync();
+        await _closer.DisposeAsync();
     }
 
     [Fact]
@@ -76,6 +79,28 @@ public sealed class RuleAlertsTests : IAsyncDisposable
         Assert.Equal("chat.exe: ЦП 41% дольше 1 мин. Предел в правиле 30%.", Assert.Single(_platform.Tray.Notified));
         Assert.Null(_view.Shown);
         Assert.Empty(_platform.Calls);
+    }
+
+    [Fact]
+    public void Closed_launch_is_told_at_once_and_without_the_warning_window()
+    {
+        _platform.RootAnswer = ActionResult.Done;
+        Launch();
+        _ui.RunUntil(() => _platform.Tray.Notified.Count == 1);
+
+        Assert.Equal(Strings.BanClosedText, _platform.Tray.Notified[0]);
+        Assert.Equal(["killtree 1 False"], _platform.Calls);
+        Assert.Null(_view.Shown);
+    }
+
+    [Fact]
+    public void Launch_that_could_not_be_closed_is_not_called_closed()
+    {
+        _platform.RootAnswer = ActionResult.AccessDenied;
+        Launch();
+        _ui.RunUntil(() => _platform.Tray.Notified.Count == 1);
+
+        Assert.Equal(Strings.BanNotClosedText, _platform.Tray.Notified[0]);
     }
 
     [Fact]
@@ -134,6 +159,18 @@ public sealed class RuleAlertsTests : IAsyncDisposable
         // То, что уже стояло в очереди, окно не вернёт
         Work(RuleReaction.Warn, seconds: 300);
         Assert.Empty(_platform.Tray.Notified);
+    }
+
+    /// <summary>Сначала кадр без программы, потом её запустили.</summary>
+    private void Launch()
+    {
+        _platform.Rules.Rules = new RuleSet(false, []).With(new BanRule(ProgramIdentity.FromPath(Chat)!, IsOn: true));
+        var started = Tree.Key(1).StartedAtUtc;
+        foreach (var tree in new[] { Tree.Of((7, 0, "other.exe", 1)), Tree.Of((7, 0, "other.exe", 1), (1, 0, "chat.exe", 300)) })
+        {
+            _platform.Show(new MonitorFrame(started, tree, [], new MemoryStatus(100, 50, 50, 100), MemoryPressure.None));
+            _time.Advance(1);
+        }
     }
 
     private void Work(RuleReaction reaction, int seconds) =>

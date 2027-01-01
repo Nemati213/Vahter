@@ -60,6 +60,10 @@ internal sealed class SystemFolders
     /// <param name="path">Путь после <see cref="ImagePath.Normalize"/>.</param>
     public bool IsVahter(string path) => _vahter is not null && Inside(path, _vahter);
 
+    /// <summary>Лежит ли файл в папке Windows, на любой глубине.</summary>
+    /// <param name="path">Путь после <see cref="ImagePath.Normalize"/>.</param>
+    public bool IsWindows(string path) => Inside(path, _windows);
+
     /// <param name="path">Путь после <see cref="ImagePath.Normalize"/>.</param>
     public SystemLocation Locate(string path)
     {
