@@ -2,7 +2,7 @@ namespace Vahter.Core.Rules;
 
 /// <summary>
 /// Готовое правило «Не давать фону тормозить»: процессор забит, и тяжёлую фоновую работу пора притормозить.
-/// Пока это проба: правило только записывает, что сделало бы. Числа подобраны по истории двух дней, проба должна их уточнить.
+/// Пока человек не разрешил, правило только записывает, что сделало бы. Числа подобраны по истории двух дней, записи должны их уточнить.
 /// </summary>
 public static class BackgroundRule
 {
@@ -70,6 +70,24 @@ public enum SlowEnd
 
     /// <summary>Ноутбук спал.</summary>
     Slept,
+
+    /// <summary>Человек выключил правило или забрал разрешение.</summary>
+    SwitchedOff,
+
+    /// <summary>Сам Vahter закрывается.</summary>
+    VahterClosed,
+}
+
+/// <summary>Что правило сделало на самом деле.</summary>
+public enum SlowResult
+{
+    /// <summary>Только записало: разрешения менять приоритеты нет.</summary>
+    Recorded,
+
+    Slowed,
+
+    /// <summary>Понизить приоритет не вышло никому.</summary>
+    Failed,
 }
 
 /// <summary>Что записано о фоновой работе. Проценты это доли всей машины.</summary>
@@ -86,9 +104,12 @@ public sealed record BackgroundNote
 
     public required SlowForecast Slow { get; init; }
 
+    /// <summary>В записях пробы этого поля нет.</summary>
+    public SlowResult Result { get; init; }
+
     /// <summary>null: это начало, а не конец.</summary>
     public SlowEnd? End { get; init; }
 
-    /// <summary>Сколько работа пробыла бы приторможенной. Ноль, пока <see cref="End"/> пуст.</summary>
+    /// <summary>Сколько работа пробыла приторможенной или пробыла бы. Ноль, пока <see cref="End"/> пуст.</summary>
     public TimeSpan Lasted { get; init; }
 }

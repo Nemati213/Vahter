@@ -5,8 +5,8 @@ using Vahter.Core.Usage;
 namespace Vahter.Core.Rules;
 
 /// <summary>
-/// Проба <see cref="BackgroundRule"/>: следит за загрузкой и записывает, какую работу притормозил бы и когда вернул бы как было.
-/// Приоритетов не меняет и никого не трогает.
+/// Правило <see cref="BackgroundRule"/>: следит за загрузкой и решает, какую работу пора притормозить и когда вернуть как было.
+/// Без разрешения человека (<see cref="RuleSet.IsSlowingOn"/>) только записывает это и никого не трогает.
 /// </summary>
 public sealed class BackgroundWatcher : IDisposable
 {
@@ -19,12 +19,19 @@ public sealed class BackgroundWatcher : IDisposable
     private readonly IRuleStore _rules;
     private readonly IRuleLog _log;
     private readonly SlowForecaster _forecaster;
+    private readonly SlowKeeper _keeper;
     private readonly TimeProvider _time;
 
     // Пишет поток, который следит за окнами. Обёртка в object, чтобы подменять целиком
     private volatile object _lastFocus = FocusSample.Unknown;
 
-    // Дальше только для потока, который приносит кадры
+    // Есть ли приторможенные: чтобы тот же поток не ждал замка
+    private volatile bool _hasSlowed;
+
+    // Кадр и закрытие Vahter приходят из разных потоков. Дальше всё под этим замком
+    private readonly Lock _gate = new();
+    private bool _isDisposed;
+    private bool _isActing;
     private readonly Dictionary<string, Track> _tracks = new(StringComparer.Ordinal);
     private long? _frameAt;
     private long _stepAt;
@@ -41,6 +48,7 @@ public sealed class BackgroundWatcher : IDisposable
         IRuleStore rules,
         IRuleLog log,
         SlowForecaster forecaster,
+        SlowKeeper keeper,
         TimeProvider time)
     {
         ArgumentNullException.ThrowIfNull(monitor);
@@ -52,6 +60,7 @@ public sealed class BackgroundWatcher : IDisposable
         _rules = rules;
         _log = log;
         _forecaster = forecaster;
+        _keeper = keeper;
         _time = time;
         _focus.Observed += OnFocus;
         _monitor.FrameReady += OnFrame;
@@ -60,21 +69,64 @@ public sealed class BackgroundWatcher : IDisposable
     /// <summary>Появилась запись. Приходит из фонового потока.</summary>
     public event Action<RuleTrigger>? Recorded;
 
+    /// <summary>Возвращает приоритет всем, кому его понизили: после Vahter это сделать некому.</summary>
     public void Dispose()
     {
         _monitor.FrameReady -= OnFrame;
         _focus.Observed -= OnFocus;
+        lock (_gate)
+        {
+            if (_isDisposed)
+                return;
+
+            _isDisposed = true;
+            if (_isActing)
+                EndAll(SlowEnd.VahterClosed, _time.GetUtcNow().UtcDateTime, _time.GetTimestamp());
+            _keeper.ReturnAll();
+        }
     }
 
-    private void OnFocus(FocusSample sample) => _lastFocus = sample;
+    private void OnFocus(FocusSample sample)
+    {
+        var before = (FocusSample)_lastFocus;
+        _lastFocus = sample;
+
+        // Открыть могли приторможенную программу, а до следующего кадра бывает пять секунд
+        if (_hasSlowed && sample != before)
+            _monitor.RequestRefresh();
+    }
 
     private void OnFrame(MonitorFrame frame)
     {
+        lock (_gate)
+        {
+            // Кадр мог начаться до закрытия: тормозить после него уже нельзя
+            if (_isDisposed)
+                return;
+
+            Watch(frame);
+            _hasSlowed = !_keeper.IsIdle;
+        }
+    }
+
+    private void Watch(MonitorFrame frame)
+    {
         var now = _time.GetTimestamp();
-        if (!_rules.Get().IsBackgroundOn)
+        var rules = _rules.Get();
+        if (rules is { IsBackgroundOn: true, IsSlowingOn: true } != _isActing)
+        {
+            // Разрешение дали или забрали на ходу. Всё сначала: записанное пробой не должно само стать действием
+            if (_isActing)
+                EndAll(SlowEnd.SwitchedOff, frame.CapturedAtUtc, now);
+            Reset();
+            _isActing = !_isActing;
+        }
+
+        if (!rules.IsBackgroundOn)
         {
             Reset();
             _frameAt = null;
+            Settle(frame, []);
             return;
         }
 
@@ -89,6 +141,7 @@ public sealed class BackgroundWatcher : IDisposable
         if (_frameAt is not { } last || frame.Tree.CpuPercent is not { } cpu)
         {
             StartStep(now);
+            Settle(frame, []);
             return;
         }
 
@@ -96,7 +149,10 @@ public sealed class BackgroundWatcher : IDisposable
         _frameAt = now;
         var step = _time.GetElapsedTime(_stepAt, now);
         if (step < MinStep)
+        {
+            Follow(frame, now);
             return;
+        }
 
         var (total, from) = (_load / step.TotalSeconds, _stepAt);
         StartStep(now);
@@ -109,6 +165,49 @@ public sealed class BackgroundWatcher : IDisposable
         _load = 0;
     }
 
+    /// <summary>
+    /// Между шагами: человек открыл приторможенную программу, или она кого-то запустила. Ждать конца шага с этим незачем.
+    /// </summary>
+    private void Follow(MonitorFrame frame, long now)
+    {
+        if (_keeper.IsIdle)
+            return;
+
+        var (jobs, active, _) = Look(frame);
+        foreach (var job in jobs)
+        {
+            if (active is not null && FindSlowed(job) is { } track && job.IsPartOf(active))
+                End(track, SlowEnd.Opened, frame.CapturedAtUtc, now);
+        }
+
+        Settle(frame, jobs);
+    }
+
+    private (IReadOnlyList<BackgroundJob> Jobs, BackgroundJob? Active, FocusSample Focus) Look(MonitorFrame frame)
+    {
+        var focus = (FocusSample)_lastFocus;
+        var jobs = BackgroundJob.From(frame, key => _describer.Describe(key).ImagePath);
+        var active = focus.State == FocusState.Program
+            ? jobs.FirstOrDefault(job => job.Members.Any(node => node.Key == focus.Key))
+            : null;
+        return (jobs, active, focus);
+    }
+
+    private Track? FindSlowed(BackgroundJob job) => _tracks.GetValueOrDefault(job.Key) is { Slowed: not null } track ? track : null;
+
+    /// <summary>Возвращает приоритет всем, чья работа больше не приторможена.</summary>
+    /// <param name="frame">Кто сейчас жив.</param>
+    /// <param name="jobs">Все работы кадра. Пусто, если приторможенных среди них точно нет.</param>
+    private void Settle(MonitorFrame frame, IReadOnlyList<BackgroundJob> jobs)
+    {
+        if (_keeper.IsIdle)
+            return;
+
+        // В пробе приторможенных нет. Если кто-то всё же остался, это следы прошлого запуска
+        var wanted = _isActing ? jobs.Where(job => FindSlowed(job) is not null).SelectMany(job => job.Members) : [];
+        _keeper.Settle([.. frame.Tree.All.Select(node => node.Sample)], wanted.Select(node => node.Key).ToHashSet());
+    }
+
     /// <param name="frame">Последний кадр шага.</param>
     /// <param name="total">Средняя загрузка машины за шаг.</param>
     /// <param name="from">Когда шаг начался: загрузка измерена за всё время с этого места.</param>
@@ -119,6 +218,7 @@ public sealed class BackgroundWatcher : IDisposable
         if (!_isBusy && !isLoaded)
         {
             Reset();
+            Settle(frame, []);
             return;
         }
 
@@ -126,33 +226,39 @@ public sealed class BackgroundWatcher : IDisposable
         {
             EndAll(SlowEnd.CalmedDown, frame.CapturedAtUtc, now);
             Reset();
+            Settle(frame, []);
             return;
         }
 
         _isBusy |= HasHeld(ref _busySince, isLoaded, from, now, BackgroundRule.BusyFor);
 
-        var focus = (FocusSample)_lastFocus;
-        var jobs = BackgroundJob.From(frame, key => _describer.Describe(key).ImagePath);
-        var active = focus.State == FocusState.Program
-            ? jobs.FirstOrDefault(job => job.Members.Any(node => node.Key == focus.Key))
-            : null;
-
+        var (jobs, active, focus) = Look(frame);
         ForgetGone(jobs, frame.CapturedAtUtc, now);
+        var slowed = jobs.Where(job => FindSlowed(job) is not null).ToHashSet();
+        foreach (var job in slowed)
+        {
+            if (FindEnd(_forecaster.Forecast(job, active, focus)) is { } end)
+                End(_tracks[job.Key], end, frame.CapturedAtUtc, now);
+        }
+
+        // До новых решений: у того, кому пониженный приоритет только достался от другого, он кажется своим
+        Settle(frame, jobs);
         foreach (var job in jobs)
         {
+            if (slowed.Contains(job))
+            {
+                // В работе появились новые процессы
+                if (_isActing && FindSlowed(job) is not null)
+                    _keeper.Slow(job);
+                continue;
+            }
+
             var isHeavy = job.Total.CpuPercent >= BackgroundRule.HeavyPercent;
             if (!_tracks.TryGetValue(job.Key, out var track))
             {
                 if (!isHeavy)
                     continue;
                 _tracks.Add(job.Key, track = new Track());
-            }
-
-            if (track.Slowed is not null)
-            {
-                if (FindEnd(_forecaster.Forecast(job, active, focus)) is { } end)
-                    End(track, end, frame.CapturedAtUtc, now);
-                continue;
             }
 
             track.Measure(job.Total.CpuPercent, isHeavy);
@@ -164,6 +270,9 @@ public sealed class BackgroundWatcher : IDisposable
     /// <summary>Работа тяжёлая, а процессор забит: притормозить её или записать, почему нельзя.</summary>
     private void Judge(Track track, BackgroundJob job, BackgroundJob? active, FocusSample focus, double total, DateTime atUtc, long now)
     {
+        if (track.HasFailed)
+            return;
+
         if (!track.IsAsked)
         {
             track.IsAsked = true;
@@ -176,6 +285,9 @@ public sealed class BackgroundWatcher : IDisposable
         if (forecast != SlowForecast.WouldSlow && !track.Told.Add(forecast))
             return;
 
+        var result = forecast != SlowForecast.WouldSlow || !_isActing ? SlowResult.Recorded
+            : _keeper.Slow(job) > 0 ? SlowResult.Slowed
+            : SlowResult.Failed;
         var record = new RuleTrigger
         {
             AtUtc = atUtc,
@@ -190,9 +302,13 @@ public sealed class BackgroundWatcher : IDisposable
                 TotalCpuPercent = Math.Round(total, 1),
                 StartedBy = job.Program.ImageName.Equals(job.Name, StringComparison.OrdinalIgnoreCase) ? null : job.Program.ImageName,
                 Slow = forecast,
+                Result = result,
             },
         };
-        if (forecast == SlowForecast.WouldSlow)
+
+        // Не вышло сейчас, не выйдет и через пять секунд: об этом хватит одной записи
+        track.HasFailed = result == SlowResult.Failed;
+        if (forecast == SlowForecast.WouldSlow && !track.HasFailed)
             track.Slowed = (record, now);
         Write(record);
     }
@@ -281,7 +397,9 @@ public sealed class BackgroundWatcher : IDisposable
         /// <summary>О каких отказах уже записано.</summary>
         public HashSet<SlowForecast> Told { get; } = [];
 
-        /// <summary>Работу притормозили бы: запись об этом и когда.</summary>
+        public bool HasFailed { get; set; }
+
+        /// <summary>Работа приторможена, а в пробе была бы: запись об этом и когда.</summary>
         public (RuleTrigger Record, long At)? Slowed { get; set; }
 
         public void Measure(double cpu, bool isHeavy) => (_sum, _count) = isHeavy ? (_sum + cpu, _count + 1) : (0, 0);

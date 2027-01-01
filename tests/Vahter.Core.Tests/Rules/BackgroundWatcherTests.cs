@@ -21,7 +21,8 @@ public sealed class BackgroundWatcherTests : IDisposable
     public BackgroundWatcherTests()
     {
         _watcher = new BackgroundWatcher(
-            _machine, _machine, _machine, _machine, _machine, new SlowForecaster(_machine, _machine.PriorityOf, _machine, _machine), _machine.Time);
+            _machine, _machine, _machine, _machine, _machine, new SlowForecaster(_machine, _machine.PriorityOf, _machine, _machine),
+            _machine.CreateKeeper(), _machine.Time);
 
         // Человек в чате, а чат запустил сборку
         _machine.Run(10, Machine.Editor, 1, Old);
@@ -33,7 +34,13 @@ public sealed class BackgroundWatcherTests : IDisposable
 
     private IEnumerable<BackgroundNote> Notes => _machine.Log.Select(x => x.Background!);
 
-    public void Dispose() => _watcher.Dispose();
+    /// <summary>Разрешения менять приоритеты здесь нет ни в одном тесте, значит и просить об этом правило не должно.</summary>
+    public void Dispose()
+    {
+        _watcher.Dispose();
+        Assert.Empty(_machine.PriorityCalls);
+        Assert.All(Notes, note => Assert.Equal(SlowResult.Recorded, note.Result));
+    }
 
     [Fact]
     public void Heavy_work_of_the_active_program_is_background_and_the_record_says_everything()

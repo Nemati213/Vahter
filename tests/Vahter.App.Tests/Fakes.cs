@@ -214,7 +214,8 @@ internal sealed class FakeCloseWarning : ICloseWarningView
 }
 
 /// <summary>Правила и всё, что им нужно: хранилище, записи, активное окно, экран и политика.</summary>
-internal sealed class FakeRules : IRuleStore, IRuleLog, IFocusSource, IProtectionPolicy, IScreenAttention, ISoundActivity
+internal sealed class FakeRules
+    : IRuleStore, IRuleLog, IFocusSource, IProtectionPolicy, IScreenAttention, ISoundActivity, ISlowedStore, IProcessSnapshotSource
 {
     private readonly List<RuleTrigger> _written = [];
 
@@ -268,6 +269,12 @@ internal sealed class FakeRules : IRuleStore, IRuleLog, IFocusSource, IProtectio
     public bool IsScreenVisible() => true;
 
     public IReadOnlySet<int>? GetProcessIds() => new HashSet<int>();
+
+    IReadOnlyList<SlowedProcess>? ISlowedStore.Get() => [];
+
+    bool ISlowedStore.TrySet(IReadOnlyCollection<SlowedProcess> processes) => true;
+
+    ProcessSnapshot IProcessSnapshotSource.Capture() => new(DateTime.UnixEpoch, 0, []);
 }
 
 internal sealed class ManualTime : TimeProvider
@@ -380,6 +387,7 @@ internal sealed class FakePlatform
         services.AddSingleton<IFocusSource>(Rules);
         services.AddSingleton(CreateForecaster());
         services.AddSingleton(CreateSlowForecaster());
+        services.AddSingleton(provider => CreateSlowKeeper(provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton(Eco);
         services.AddSingleton(provider => CreateGuard(provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton(provider => CreateCloser(provider.GetRequiredService<TimeProvider>()));
@@ -390,6 +398,9 @@ internal sealed class FakePlatform
     public CloseForecaster CreateForecaster() => new(Rules, Rules);
 
     public SlowForecaster CreateSlowForecaster() => new(Rules, _ => ProcessPriority.Normal, Rules, Rules);
+
+    /// <summary>Приоритет меняет понарошку.</summary>
+    public SlowKeeper CreateSlowKeeper(TimeProvider time) => new(this, _ => ProcessPriority.Normal, Rules, Rules, "фон", time);
 
     /// <summary>Закрывает понарошку: просьбы попадают в <see cref="Calls"/>.</summary>
     public RuleCloser CreateCloser(TimeProvider time) => new(this, CreateForecaster(), Rules, RuleTexts.NameOf, time);

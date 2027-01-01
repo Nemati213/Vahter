@@ -42,7 +42,10 @@ internal static class RuleTexts
     public static string Done(RuleTrigger trigger) => trigger switch
     {
         { Background: { End: SlowEnd.Exited } note } => Format.Text(Strings.DoneWouldEnd, Format.Duration(note.Lasted)),
+        { Background: { End: not null, Result: SlowResult.Slowed } note } => Format.Text(Strings.DoneReturned, Format.Duration(note.Lasted)),
         { Background: { End: not null } note } => Format.Text(Strings.DoneWouldReturn, Format.Duration(note.Lasted)),
+        { Background.Result: SlowResult.Slowed } => Strings.DoneSlowed,
+        { Background.Result: SlowResult.Failed } => Strings.DoneNotSlowed,
         { Step: RuleStep.Closed } => Strings.DoneClosed,
         { Step: RuleStep.PartlyClosed } => Strings.DonePartly,
         { Step: RuleStep.NotClosed } => Strings.DoneFailed,
@@ -66,6 +69,8 @@ internal static class RuleTexts
             SlowEnd.NobodyAtScreen => Strings.EndNobodyAtScreen,
             SlowEnd.Sound => Strings.EndSound,
             SlowEnd.Exited => Strings.EndExited,
+            SlowEnd.SwitchedOff => Strings.EndSwitchedOff,
+            SlowEnd.VahterClosed => Strings.EndVahterClosed,
             _ => Strings.EndSlept,
         },
         { Background.Slow: var slow } => slow switch

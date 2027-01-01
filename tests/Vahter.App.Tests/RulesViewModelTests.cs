@@ -33,7 +33,7 @@ public sealed class RulesViewModelTests : IAsyncDisposable
         var rules = _platform.Rules;
         _closer = _platform.CreateCloser(_time);
         _watcher = new RuleWatcher(_platform, rules, _platform, rules, rules, _platform.CreateForecaster(), _closer, _time);
-        _background = new BackgroundWatcher(_platform, rules, _platform, rules, rules, _platform.CreateSlowForecaster(), _time);
+        _background = new BackgroundWatcher(_platform, rules, _platform, rules, rules, _platform.CreateSlowForecaster(), _platform.CreateSlowKeeper(_time), _time);
         _guard = _platform.CreateGuard(_time);
         _model = CreateModel(_agreed);
     }
@@ -61,20 +61,52 @@ public sealed class RulesViewModelTests : IAsyncDisposable
     }
 
     [Fact]
-    public void Background_trial_is_on_says_it_changes_nothing_and_switches_off()
+    public void Background_rule_is_on_but_slowing_needs_its_own_permission()
     {
         _model.SetShown(true);
 
         Assert.True(_model.IsBackgroundOn);
         Assert.StartsWith("Процессор занят на 85% и больше 10 с подряд.", RulesViewModel.BackgroundAbout, StringComparison.Ordinal);
         Assert.Contains("ничего не меняет", RulesViewModel.BackgroundAbout, StringComparison.Ordinal);
+        Assert.False(_model.IsSlowingOn);
 
+        _model.IsSlowingOn = true;
+        Assert.True(_platform.Rules.Rules is { IsBackgroundOn: true, IsSlowingOn: true });
         _model.IsBackgroundOn = false;
         Assert.Equal((false, true), (_platform.Rules.Rules.IsBackgroundOn, _platform.Rules.Rules.IsGrowthOn));
 
         _platform.Rules.IsRefused = true;
         _model.IsBackgroundOn = true;
         Assert.False(_model.IsBackgroundOn);
+        _model.IsSlowingOn = false;
+        Assert.True(_model.IsSlowingOn);
+    }
+
+    [Theory]
+    [InlineData(SlowResult.Recorded, null, "записал")]
+    [InlineData(SlowResult.Slowed, null, "притормозил")]
+    [InlineData(SlowResult.Failed, null, "не смог притормозить")]
+    [InlineData(SlowResult.Recorded, SlowEnd.Opened, "вернул бы через 50 с")]
+    [InlineData(SlowResult.Slowed, SlowEnd.Opened, "вернул через 50 с")]
+    [InlineData(SlowResult.Slowed, SlowEnd.Exited, "кончилась через 50 с")]
+    public void Real_slowing_is_told_from_the_trial(SlowResult result, SlowEnd? end, string expected)
+    {
+        _platform.Rules.Write(Trigger("node.exe") with
+        {
+            Close = null,
+            Background = new BackgroundNote
+            {
+                CpuPercent = 50,
+                TotalCpuPercent = 90,
+                Slow = SlowForecast.WouldSlow,
+                Result = result,
+                End = end,
+                Lasted = TimeSpan.FromSeconds(end is null ? 0 : 50),
+            },
+        });
+        Open();
+
+        Assert.Equal(expected, Assert.Single(_model.Triggers).DoneText);
     }
 
     [Fact]

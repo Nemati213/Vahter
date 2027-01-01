@@ -119,9 +119,13 @@ public sealed partial class RulesViewModel : ObservableObject, IRowsPage, IDispo
     [ObservableProperty]
     public partial RuleReaction GrowthReaction { get; set; }
 
-    /// <summary>Проба готового правила «Не давать фону тормозить».</summary>
+    /// <summary>Готовое правило «Не давать фону тормозить». Само оно только записывает.</summary>
     [ObservableProperty]
     public partial bool IsBackgroundOn { get; set; }
+
+    /// <summary>Можно ли этому правилу менять приоритеты.</summary>
+    [ObservableProperty]
+    public partial bool IsSlowingOn { get; set; }
 
     /// <summary>За чем следит правило, которое сейчас заводят.</summary>
     [ObservableProperty]
@@ -313,6 +317,7 @@ public sealed partial class RulesViewModel : ObservableObject, IRowsPage, IDispo
         IsGrowthOn = rules.IsGrowthOn;
         GrowthReaction = rules.OnGrowth;
         IsBackgroundOn = rules.IsBackgroundOn;
+        IsSlowingOn = rules.IsSlowingOn;
         _isReading = false;
         ShowAddText();
         _limits.Apply([.. rules.Limits, .. rules.CpuLimits, .. rules.Bans]);
@@ -389,6 +394,12 @@ public sealed partial class RulesViewModel : ObservableObject, IRowsPage, IDispo
     {
         if (!_isReading)
             Save(_store.Get() with { IsBackgroundOn = value });
+    }
+
+    partial void OnIsSlowingOnChanged(bool value)
+    {
+        if (!_isReading)
+            Save(_store.Get() with { IsSlowingOn = value });
     }
 
     partial void OnGrowthReactionChanged(RuleReaction value)

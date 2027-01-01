@@ -17,6 +17,7 @@ internal sealed record TestTargetOptions
           --memory MB     выделить и заполнить память, в каждом процессе дерева
           --cpu           грузить одно ядро, в каждом процессе дерева
           --ticks         печатать TICK <n> раз в 50 мс, только в самом первом процессе
+          --after E       запустить детей не сразу, а когда подадут событие с именем E. READY тогда печатается до них
           --pool-wait E   ждать событие с именем E в пуле потоков Windows, только в самом первом процессе
           --lifetime S    завершиться через S секунд (по умолчанию 120, не больше 600)
 
@@ -40,6 +41,9 @@ internal sealed record TestTargetOptions
     /// </summary>
     public string? PoolWait { get; private init; }
 
+    /// <summary>Имя события, после которого запускать детей. null: сразу.</summary>
+    public string? After { get; private init; }
+
     /// <summary>Момент завершения по <see cref="Environment.TickCount64"/>: эти часы общие для всех процессов.</summary>
     public long Deadline { get; private init; }
 
@@ -49,7 +53,7 @@ internal sealed record TestTargetOptions
         int? depth = null;
         long? deadline = null;
         bool cpu = false, ticks = false;
-        string? poolWait = null;
+        string? poolWait = null, after = null;
 
         for (var i = 0; i < args.Length; i++)
         {
@@ -61,6 +65,7 @@ internal sealed record TestTargetOptions
                 case "--lifetime": lifetime = (int)ReadNumber(args, ref i, MaxLifetimeSeconds); break;
                 case "--cpu": cpu = true; break;
                 case "--ticks": ticks = true; break;
+                case "--after": after = ReadText(args, ref i); break;
                 case "--pool-wait": poolWait = ReadText(args, ref i); break;
 
                 // Служебный: ребёнок получает срок родителя, а не отсчитывает свой заново
@@ -78,6 +83,7 @@ internal sealed record TestTargetOptions
             Cpu = cpu,
             Ticks = ticks,
             PoolWait = poolWait,
+            After = after,
             Deadline = Math.Min(deadline ?? long.MaxValue, Environment.TickCount64 + (lifetime * 1000L)),
         };
 

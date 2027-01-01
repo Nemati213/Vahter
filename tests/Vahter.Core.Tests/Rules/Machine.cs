@@ -31,13 +31,15 @@ internal sealed class RuleTime : TimeProvider
 
 /// <summary>Компьютер, где тест сам решает, кто сколько занял. Кадры идут по-настоящему: дерево, программы, правила.</summary>
 internal sealed class Machine
-    : IProcessMonitor, IFocusSource, IProcessDescriber, IProtectionPolicy, IRuleStore, IRuleLog, IScreenAttention, ISoundActivity, IProcessController
+    : IProcessMonitor, IFocusSource, IProcessDescriber, IProtectionPolicy, IRuleStore, IRuleLog, IScreenAttention, ISoundActivity, IProcessController,
+        IProcessSnapshotSource, ISlowedStore
 {
     public const string Editor = @"C:\Apps\Editor\editor.exe";
 
     private readonly List<ProcessSample> _processes = [];
     private readonly Dictionary<ProcessKey, string> _paths = [];
     private readonly Dictionary<ProcessKey, double> _loads = [];
+    private readonly List<ProcessKey> _exited = [];
     private ProcessSnapshot? _previous;
     private long _idle;
 
@@ -91,6 +93,11 @@ internal sealed class Machine
     {
         var key = new ProcessKey(pid, (Time.Now - age).ToFileTimeUtc());
         _paths[key] = path;
+
+        // Так делает и Windows: пониженный приоритет родителя достаётся ребёнку
+        var owner = _processes.Find(x => x.Key.Pid == parent)?.Key ?? _exited.Find(x => x.Pid == parent);
+        if (PriorityOf(owner) is ProcessPriority.BelowNormal or ProcessPriority.Idle)
+            Priorities[key] = PriorityOf(owner);
         _processes.Add(new ProcessSample
         {
             Key = key,
@@ -115,9 +122,12 @@ internal sealed class Machine
     {
         _processes.RemoveAll(x => x.Key == key);
         _loads.Remove(key);
+        _exited.Add(key);
     }
 
     public ProcessPriority? PriorityOf(ProcessKey key) => Priorities.GetValueOrDefault(key, ProcessPriority.Normal);
+
+    public SlowKeeper CreateKeeper() => new(this, PriorityOf, this, this, "фон", Time);
 
     public void Focus(FocusSample sample) => Observed?.Invoke(sample);
 
@@ -234,8 +244,44 @@ internal sealed class Machine
 
     public ActionResult Resume(ProcessKey key, ActionInitiator by) => throw new NotSupportedException();
 
-    public ActionResult SetPriority(ProcessKey key, ProcessPriority priority, ActionInitiator by, bool confirmed = false) =>
-        throw new NotSupportedException();
+    /// <summary>Кому, какой и по чьей команде меняли приоритет.</summary>
+    public List<(int Pid, ProcessPriority Priority, ActionInitiator By)> PriorityCalls { get; } = [];
+
+    /// <summary>Кому Windows или политика приоритет не меняет.</summary>
+    public Dictionary<ProcessKey, ActionResult> PriorityAnswers { get; } = [];
+
+    public ActionResult SetPriority(ProcessKey key, ProcessPriority priority, ActionInitiator by, bool confirmed = false)
+    {
+        PriorityCalls.Add((key.Pid, priority, by));
+        if (PriorityAnswers.TryGetValue(key, out var answer))
+            return answer;
+        if (!_processes.Exists(x => x.Key == key))
+            return ActionResult.AlreadyExited;
+
+        Priorities[key] = priority;
+        return ActionResult.Done;
+    }
+
+    public ProcessSnapshot Capture()
+    {
+        OnCapture?.Invoke();
+        return Snapshot();
+    }
+
+    /// <summary>Что случилось как раз перед снимком.</summary>
+    public Action? OnCapture { get; set; }
+
+    /// <summary>Кому понизили приоритет, как на диске.</summary>
+    public IReadOnlyList<SlowedProcess>? Slowed { get; set; } = [];
+
+    IReadOnlyList<SlowedProcess>? ISlowedStore.Get() => Slowed;
+
+    bool ISlowedStore.TrySet(IReadOnlyCollection<SlowedProcess> processes)
+    {
+        if (!IsDiskFull)
+            Slowed = [.. processes];
+        return !IsDiskFull;
+    }
 
     public ActionResult SetAffinity(ProcessKey key, ulong mask, ActionInitiator by, bool confirmed = false) => throw new NotSupportedException();
 
@@ -280,9 +326,10 @@ internal sealed class Machine
     {
     }
 
-    public void RequestRefresh()
-    {
-    }
+    /// <summary>Сколько раз просили кадр раньше срока.</summary>
+    public int Refreshes { get; private set; }
+
+    public void RequestRefresh() => Refreshes++;
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 }

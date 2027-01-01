@@ -17,13 +17,17 @@ public enum RuleReaction
 /// <param name="Limits">Свои правила про память, не больше одного на программу.</param>
 /// <param name="OnGrowth">Что делать по готовому правилу.</param>
 /// <param name="IsBackgroundOn">
-/// Включена ли проба <see cref="BackgroundRule"/>. Разрешения менять приоритеты этот флажок не даёт: оно будет отдельным.
+/// Включено ли готовое правило <see cref="BackgroundRule"/>. Само оно только записывает, менять приоритеты разрешает
+/// <see cref="IsSlowingOn"/>.
 /// </param>
 public sealed record RuleSet(
     bool IsGrowthOn, IReadOnlyList<LimitRule> Limits, RuleReaction OnGrowth = RuleReaction.Record, bool IsBackgroundOn = true)
 {
     /// <summary>Готовые правила включены сразу, но только записывают: предупреждать и закрывать разрешает человек.</summary>
     public static readonly RuleSet Default = new(IsGrowthOn: true, []);
+
+    /// <summary>Разрешил ли человек правилу <see cref="BackgroundRule"/> менять приоритеты. Без самого правила ничего не значит.</summary>
+    public bool IsSlowingOn { get; init; }
 
     /// <summary>Свои правила про процессор, не больше одного на программу. В файле прежних версий их нет, и сюда приходит null.</summary>
     public IReadOnlyList<CpuRule> CpuLimits { get; init => field = value ?? []; } = [];

@@ -1,18 +1,20 @@
 using Vahter.Core.Actions;
 using Vahter.Core.Desktop;
+using Vahter.Core.Journal;
 using Vahter.Core.Memory;
 using Vahter.Core.Monitoring;
 using Vahter.Core.Processes;
 using Vahter.Core.Programs;
 using Vahter.Core.Protection;
 using Vahter.Core.Rules;
+using Vahter.Core.Suspension;
 using Vahter.Core.Tree;
 using Vahter.Core.Usage;
 
 namespace Vahter.Native.Tests;
 
 /// <summary>
-/// Проба правила про фон на настоящем процессе: снимки, политика и приоритет тоже настоящие. Подставлено одно: компьютер
+/// Правило про фон на настоящем процессе: снимки, политика, приоритет и журнал тоже настоящие. Подставлено одно: компьютер
 /// будто бы забит. Грузить его целиком ради теста нельзя, поэтому подопытный занимает одно ядро.
 /// </summary>
 public sealed class BackgroundWatcherEndToEndTests : IDisposable, IProcessMonitor, IFocusSource, IRuleStore, IRuleLog, IScreenAttention, ISoundActivity
@@ -26,14 +28,31 @@ public sealed class BackgroundWatcherEndToEndTests : IDisposable, IProcessMonito
     private readonly ProcessTreeBuilder _trees = new(TimeProvider.System, Cores);
     private readonly HandTime _time = new();
     private readonly List<RuleTrigger> _log = [];
+    private readonly JsonLinesActionJournal _journal;
+    private readonly JsonSlowedStore _slowed;
     private readonly BackgroundWatcher _watcher;
     private ProcessSnapshot? _previous;
+    private RuleSet _rules = RuleSet.Default;
 
     public BackgroundWatcherEndToEndTests()
     {
         var policy = new ProtectionPolicy(
             _inspector, ProtectionContexts.Create() with { WindowsDirectory = _folder.WindowsDirectory, MustKnowOwner = true });
-        _watcher = new BackgroundWatcher(this, this, new ProcessDescriber(), this, this, new SlowForecaster(policy, PriorityOf, this, this), _time);
+        _journal = new JsonLinesActionJournal(Path.Combine(_folder.Root, "journal.jsonl"), TimeProvider.System);
+        _slowed = new JsonSlowedStore(Path.Combine(_folder.Root, "slowed.json"));
+        var controller = new ProcessController(
+            policy,
+            new ProcessAccess(),
+            _source,
+            _inspector,
+            _journal,
+            new JsonSuspendedProcessStore(Path.Combine(_folder.Root, "suspended.json")),
+            TimeProvider.System);
+
+        // Часы у правила ручные, а у того, кто ищет детей, настоящие: он сверяет их со временем запуска процессов
+        var keeper = new SlowKeeper(controller, PriorityOf, _source, _slowed, "проверка", TimeProvider.System);
+        _watcher = new BackgroundWatcher(
+            this, this, new ProcessDescriber(), this, this, new SlowForecaster(policy, PriorityOf, this, this), keeper, _time);
         Observed?.Invoke(FocusSample.Nobody);
     }
 
@@ -66,6 +85,35 @@ public sealed class BackgroundWatcherEndToEndTests : IDisposable, IProcessMonito
         Assert.Equal(("Vahter.TestTarget.exe", SlowForecast.WouldSlow), (record.ProgramName, record.Background!.Slow));
         Assert.InRange(record.Background.CpuPercent, BackgroundRule.HeavyPercent, 100);
         Assert.Equal(ProcessPriority.Normal, PriorityOf(target.Key));
+        Assert.Empty(_journal.ReadRecent(10));
+    }
+
+    [Fact]
+    public void With_permission_it_is_slowed_and_returned_together_with_a_child_born_slow()
+    {
+        _rules = RuleSet.Default with { IsSlowingOn = true };
+        var name = $"Vahter.Tests.{Guid.NewGuid():N}";
+        using var signal = new EventWaitHandle(false, EventResetMode.ManualReset, name);
+        using var target = TestTargetProcess.Start("--cpu", "--children", "1", "--after", name);
+        Show(target, times: 5);
+        Assert.Equal(SlowResult.Slowed, Assert.Single(_log).Background!.Result);
+        Assert.Equal(ProcessPriority.BelowNormal, PriorityOf(target.Key));
+        Assert.Equal(target.Key, Assert.Single(_slowed.Get()!).Key);
+
+        // Windows отдаёт ребёнку пониженный приоритет, и возврат родителя его не поднял бы
+        signal.Set();
+        Assert.True(SpinWait.SpinUntil(() => target.Descendants.Count == 1, TimeSpan.FromSeconds(60)));
+        var child = target.Descendants[0];
+        Assert.Equal(ProcessPriority.BelowNormal, PriorityOf(child));
+
+        _watcher.Dispose();
+        Assert.Equal((ProcessPriority.Normal, ProcessPriority.Normal), (PriorityOf(target.Key), PriorityOf(child)));
+        Assert.Empty(_slowed.Get()!);
+        Assert.Equal(SlowEnd.VahterClosed, _log[^1].Background!.End);
+        var entries = _journal.ReadRecent(10);
+        Assert.True(entries.Count >= 3, $"В журнале {entries.Count}");
+        Assert.All(entries, entry => Assert.Equal(
+            (ProcessAction.SetPriority, ActionInitiator.Rule("проверка"), true), (entry.Action, entry.Initiator, entry.Result.Succeeded)));
     }
 
     [Fact]
@@ -111,7 +159,7 @@ public sealed class BackgroundWatcherEndToEndTests : IDisposable, IProcessMonito
         }
     }
 
-    RuleSet IRuleStore.Get() => RuleSet.Default;
+    RuleSet IRuleStore.Get() => _rules;
 
     bool IRuleStore.TrySet(RuleSet rules) => false;
 

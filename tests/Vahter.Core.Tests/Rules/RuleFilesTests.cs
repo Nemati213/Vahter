@@ -17,7 +17,7 @@ public sealed class RuleFilesTests : IDisposable
     {
         var rules = new JsonRuleStore(_path).Get();
 
-        Assert.True(rules is { IsGrowthOn: true, IsBackgroundOn: true });
+        Assert.True(rules is { IsGrowthOn: true, IsBackgroundOn: true, IsSlowingOn: false });
         Assert.Empty(rules.Limits);
         Assert.False(File.Exists(_path));
     }
@@ -52,6 +52,9 @@ public sealed class RuleFilesTests : IDisposable
         Assert.Empty(rules.CpuLimits);
         Assert.Empty(rules.EcoPrograms);
         Assert.Empty(rules.Bans);
+
+        // Проба была включена, но менять приоритеты никто не разрешал
+        Assert.False(rules.IsSlowingOn);
         Assert.False(File.Exists(_path + ".bad"));
     }
 
@@ -170,12 +173,27 @@ public sealed class RuleFilesTests : IDisposable
             WorkingSetBytes = 3,
             Background = new BackgroundNote { CpuPercent = 48.6, TotalCpuPercent = 97, StartedBy = "чат.exe", Slow = SlowForecast.WouldSlow },
         };
-        var end = start with { Background = start.Background with { End = SlowEnd.Opened, Lasted = TimeSpan.FromSeconds(95) } };
+        var end = start with
+        {
+            Background = start.Background with { Result = SlowResult.Slowed, End = SlowEnd.Opened, Lasted = TimeSpan.FromSeconds(95) },
+        };
         log.Write(start);
         log.Write(end);
 
         Assert.Equal([end, start], log.ReadRecent(10));
         Assert.Null(log.ReadRecent(1)[0].Close);
+    }
+
+    [Fact]
+    public void Note_from_the_trial_version_is_still_read()
+    {
+        var path = _folder.PathTo("rules-log.jsonl");
+        File.WriteAllText(path, """
+            {"atUtc":"2026-12-28T00:36:20Z","programName":"node.exe","heldFor":"00:00:10","growthBytes":0,"privateBytes":7,"workingSetBytes":3,"reaction":"Record","step":"Triggered","background":{"cpuPercent":61.1,"totalCpuPercent":97,"startedBy":"sh.exe","slow":"WouldSlow","end":"CalmedDown","lasted":"00:06:47"}}
+            """);
+
+        var note = Assert.Single(new JsonLinesRuleLog(path).ReadRecent(10)).Background!;
+        Assert.Equal((SlowResult.Recorded, SlowEnd.CalmedDown), (note.Result, note.End));
     }
 
     [Fact]

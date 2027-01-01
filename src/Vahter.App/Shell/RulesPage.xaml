@@ -22,7 +22,7 @@
                   Focusable="False"
                   HorizontalScrollBarVisibility="Disabled"
                   VerticalScrollBarVisibility="Auto">
-        <Grid Height="{Binding ViewportHeight, ElementName=Scroller}" MinHeight="716">
+        <Grid Height="{Binding ViewportHeight, ElementName=Scroller}" MinHeight="768">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
@@ -60,6 +60,16 @@
                           Padding="0,5,8,6"
                           Style="{StaticResource DefaultCheckBoxStyle}" />
                 <TextBlock Margin="28,0,0,0" Style="{StaticResource Secondary}" Text="{x:Static vm:RulesViewModel.BackgroundAbout}" TextWrapping="Wrap" />
+                <CheckBox x:Name="SlowingBox"
+                          Margin="28,0,0,0"
+                          HorizontalAlignment="Left"
+                          Content="{x:Static res:Strings.RuleSlowing}"
+                          Cursor="Arrow"
+                          IsChecked="{Binding IsSlowingOn}"
+                          IsEnabled="{Binding IsBackgroundOn}"
+                          Padding="0,5,8,6"
+                          Style="{StaticResource DefaultCheckBoxStyle}" />
+                <TextBlock Margin="56,0,0,0" Style="{StaticResource Secondary}" Text="{x:Static res:Strings.RuleSlowingAbout}" TextWrapping="Wrap" />
             </StackPanel>
 
             <!-- Правил бывает много, а место нужно и списку внизу -->

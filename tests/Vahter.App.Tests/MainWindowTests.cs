@@ -401,6 +401,7 @@ public sealed class MainWindowTests
         var columns = ((System.Windows.Controls.GridView)page.List.View).Columns;
         foreach (var (column, text, margin) in new[] { (2, longest, 0), (2, Format.Text(Strings.RuleCpuHeld, "100%", Format.Minutes(TimeSpan.FromHours(1))), 0), (3, Strings.DoneWaiting, 0), (4, Strings.CloseProtected, 0), (4, Strings.CloseFocusUnknown, 0),
                      (2, Format.Text(Strings.RuleBusy, "100%", "100%"), 0), (3, Format.Text(Strings.DoneWouldEnd, "59 мин 59 с"), 0),
+                     (3, Strings.DoneNotSlowed, 0), (3, Format.Text(Strings.DoneReturned, "59 мин 59 с"), 0), (4, Strings.EndSwitchedOff, 0),
                      (4, Strings.SlowOwnPriority, 0), (4, Strings.SlowProtected, 0), (4, Strings.EndNobodyAtScreen, 0) })
         {
             var natural = new System.Windows.Controls.TextBlock { Text = text, FontSize = 12, FontFamily = window.FontFamily };
@@ -408,10 +409,16 @@ public sealed class MainWindowTests
             Assert.True(natural.DesiredSize.Width + margin + 12 <= columns[column].Width, $"{text}: {natural.DesiredSize.Width} в {columns[column].Width}");
         }
 
+        // Менять приоритеты разрешают отдельно, и без самого правила это разрешение ничего не значит
+        Assert.Equal((false, true), (page.SlowingBox.IsChecked, page.SlowingBox.IsEnabled));
+        page.SlowingBox.IsChecked = true;
+        Assert.True(platform.Rules.Rules.IsSlowingOn);
         page.BackgroundBox.IsChecked = false;
         Assert.False(platform.Rules.Rules.IsBackgroundOn);
         Assert.False(page.BackgroundBox.IsChecked);
+        Assert.False(page.SlowingBox.IsEnabled);
         page.BackgroundBox.IsChecked = true;
+        page.SlowingBox.IsChecked = false;
 
         // Программу выбирают из тех, что работают сейчас. Имя и путь слышны и диктору
         var box = page.ProgramBox;

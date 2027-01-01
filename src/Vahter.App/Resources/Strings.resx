@@ -745,7 +745,13 @@
     <value>Не давать фону тормозить</value>
   </data>
   <data name="RuleBackgroundAbout" xml:space="preserve">
-    <value>Процессор занят на {0} и больше {1} подряд. Пока это проба: Vahter записывает, какую тяжёлую фоновую работу притормозил бы, и ничего не меняет</value>
+    <value>Процессор занят на {0} и больше {1} подряд. Vahter записывает, какую тяжёлую фоновую работу пора притормозить. Сама эта запись ничего не меняет</value>
+  </data>
+  <data name="RuleSlowing" xml:space="preserve">
+    <value>Притормаживать на самом деле</value>
+  </data>
+  <data name="RuleSlowingAbout" xml:space="preserve">
+    <value>Vahter понизит такой работе приоритет, а когда процессор освободится или вы её откроете, вернёт как было. Программу, в которой вы работаете, не трогает</value>
   </data>
   <data name="RulesOwn" xml:space="preserve">
     <value>Свои правила</value>
@@ -906,6 +912,12 @@
   <data name="EndSlept" xml:space="preserve">
     <value>ноутбук уснул</value>
   </data>
+  <data name="EndSwitchedOff" xml:space="preserve">
+    <value>вы выключили правило</value>
+  </data>
+  <data name="EndVahterClosed" xml:space="preserve">
+    <value>Vahter закрыли</value>
+  </data>
   <data name="RuleName" xml:space="preserve">
     <value>{0}: {1}</value>
   </data>
@@ -947,6 +959,15 @@
   </data>
   <data name="DoneWouldReturn" xml:space="preserve">
     <value>вернул бы через {0}</value>
+  </data>
+  <data name="DoneSlowed" xml:space="preserve">
+    <value>притормозил</value>
+  </data>
+  <data name="DoneNotSlowed" xml:space="preserve">
+    <value>не смог притормозить</value>
+  </data>
+  <data name="DoneReturned" xml:space="preserve">
+    <value>вернул через {0}</value>
   </data>
   <data name="DoneWouldEnd" xml:space="preserve">
     <value>кончилась через {0}</value>

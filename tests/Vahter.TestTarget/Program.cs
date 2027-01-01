@@ -39,12 +39,20 @@ internal static class Program
             _memory = TakeMemory(options.MemoryMB);
         if (options.Cpu)
             new Thread(BurnCore) { IsBackground = true }.Start();
-        if (options.Depth > 0 && !StartChildren(options))
+        if (options.Depth > 0 && options.After is null && !StartChildren(options))
             return 3;
         if (options.PoolWait is { } name)
             WaitInPool(name);
 
         Console.WriteLine($"READY pid={Environment.ProcessId}");
+
+        if (options.After is { } signalName)
+        {
+            using var signal = EventWaitHandle.OpenExisting(signalName);
+            signal.WaitOne();
+            if (!StartChildren(options))
+                return 3;
+        }
 
         if (options.Ticks)
             PrintTicks();
